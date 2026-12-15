@@ -9,8 +9,8 @@ import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
 
 /**
- * The settings OneConfig manages in OneConfig mode, with the same defaults as the mod's own settings. Titles use the
- * mod's translation keys; the keys double as fallback titles.
+ * The settings OneConfig manages in OneConfig mode, with the same defaults as the mod's own settings. Titles,
+ * descriptions and subcategories are the mod's translation keys, which OneConfig translates.
  */
 public final class ServerListOneConfig extends Config implements ServerListSettings {
 	/**
@@ -28,50 +28,38 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 
 	@Switch(
 			title = SettingKeys.DRAG_TO_REORDER,
-			titleKey = SettingKeys.DRAG_TO_REORDER,
-			descriptionKey = SettingKeys.DRAG_TO_REORDER + SettingKeys.TOOLTIP,
-			subcategory = SettingKeys.SECTION_SERVER_LIST,
-			subcategoryKey = SettingKeys.SECTION_SERVER_LIST)
+			description = SettingKeys.DRAG_TO_REORDER + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_SERVER_LIST)
 	public boolean dragToReorder = SettingValues.DEFAULTS.dragToReorder();
 
 	@Switch(
 			title = SettingKeys.SEARCH_BOX,
-			titleKey = SettingKeys.SEARCH_BOX,
-			descriptionKey = SettingKeys.SEARCH_BOX + SettingKeys.TOOLTIP,
-			subcategory = SettingKeys.SECTION_SERVER_LIST,
-			subcategoryKey = SettingKeys.SECTION_SERVER_LIST)
+			description = SettingKeys.SEARCH_BOX + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_SERVER_LIST)
 	public boolean searchBox = SettingValues.DEFAULTS.searchBox();
 
 	@Switch(
 			title = SettingKeys.SHOW_PING_MS,
-			titleKey = SettingKeys.SHOW_PING_MS,
-			descriptionKey = SettingKeys.SHOW_PING_MS + SettingKeys.TOOLTIP,
-			subcategory = SettingKeys.SECTION_SERVER_LIST,
-			subcategoryKey = SettingKeys.SECTION_SERVER_LIST)
+			description = SettingKeys.SHOW_PING_MS + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_SERVER_LIST)
 	public boolean showPingMs = SettingValues.DEFAULTS.showPingMs();
 
 	@Switch(
 			title = SettingKeys.PAUSE_MENU_BUTTON,
-			titleKey = SettingKeys.PAUSE_MENU_BUTTON,
-			descriptionKey = SettingKeys.PAUSE_MENU_BUTTON + SettingKeys.TOOLTIP,
-			subcategory = SettingKeys.SECTION_SERVER_LIST,
-			subcategoryKey = SettingKeys.SECTION_SERVER_LIST)
+			description = SettingKeys.PAUSE_MENU_BUTTON + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_SERVER_LIST)
 	public boolean pauseMenuButton = SettingValues.DEFAULTS.pauseMenuButton();
 
 	@Switch(
 			title = SettingKeys.FASTER_SERVER_PINGS,
-			titleKey = SettingKeys.FASTER_SERVER_PINGS,
-			descriptionKey = SettingKeys.FASTER_SERVER_PINGS + SettingKeys.TOOLTIP,
-			subcategory = SettingKeys.SECTION_PINGS,
-			subcategoryKey = SettingKeys.SECTION_PINGS)
+			description = SettingKeys.FASTER_SERVER_PINGS + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_PINGS)
 	public boolean fasterServerPings = SettingValues.DEFAULTS.fasterServerPings();
 
 	@Switch(
 			title = SettingKeys.SKIP_REVERSE_DNS,
-			titleKey = SettingKeys.SKIP_REVERSE_DNS,
-			descriptionKey = SettingKeys.SKIP_REVERSE_DNS + SettingKeys.TOOLTIP,
-			subcategory = SettingKeys.SECTION_PINGS,
-			subcategoryKey = SettingKeys.SECTION_PINGS)
+			description = SettingKeys.SKIP_REVERSE_DNS + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_PINGS)
 	public boolean skipReverseDnsForIpAddresses = SettingValues.DEFAULTS.skipReverseDnsForIpAddresses();
 
 	public ServerListOneConfig() {

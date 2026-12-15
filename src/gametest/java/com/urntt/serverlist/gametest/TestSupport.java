@@ -132,6 +132,12 @@ final class TestSupport {
 		});
 	}
 
+	/** A point on the right half of a saved server's icon, where a left click joins the server. */
+	static double[] joinPoint(final ClientGameTestContext context, final JoinMultiplayerScreen screen, final String name) {
+		double[] icon = iconPoint(context, screen, name, false);
+		return new double[] {icon[0] + 16, icon[1] + 8};
+	}
+
 	static void moveCursor(final ClientGameTestContext context, final double x, final double y) {
 		double[] raw = context.computeOnClient(client -> {
 			Window window = client.getWindow();

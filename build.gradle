@@ -54,6 +54,13 @@ fabricApi {
 	}
 }
 
+// The game's Vulkan backend skips CPU devices such as Mesa's lavapipe, which renders the headless client game
+// tests (README.md), unless this property is set. Only the test run allows them, so a development client keeps
+// preferring a real GPU.
+loom.runs.matching { it.name == "clientGameTest" }.configureEach {
+	vmArg "-Drenderpearl.vulkan.allowcpudevice=true"
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"

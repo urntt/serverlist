@@ -42,6 +42,7 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.multiplayer.resolver.ServerAddressResolver;
 import net.minecraft.client.multiplayer.resolver.ServerNameResolver;
 import net.minecraft.client.multiplayer.resolver.ServerRedirectHandler;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 
 /**
@@ -55,6 +56,8 @@ public final class MultiplayerGameTest implements FabricClientGameTest {
 	/** How long the real server must stay unpinged with vanilla's pinger threads. */
 	private static final int VANILLA_WAIT_TICKS = 100;
 
+	/** Translation key of the last icon button vanilla adds to the pause menu's row of icons. */
+	private static final String LAST_VANILLA_PAUSE_ICON = "menu.sendFeedback";
 	private static final AtomicInteger DISCONNECTS = new AtomicInteger();
 
 	@Override
@@ -167,11 +170,14 @@ public final class MultiplayerGameTest implements FabricClientGameTest {
 			List<AbstractWidget> widgets = client.gui.screen().children().stream()
 					.filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).toList();
 			assertNoOverlap(widgets, "pause menu");
-			for (AbstractWidget widget : widgets) {
-				if (widget instanceof SpriteIconButton icon && icon != button && icon.getWidth() == button.getWidth()) {
-					assertEquals(icon.getY(), button.getY(), "row of the server list button");
-				}
-			}
+			// Other mods place icon buttons elsewhere (OneConfig next to Options), so compare with vanilla's own.
+			AbstractWidget lastVanillaIcon = widgets.stream()
+					.filter(widget -> widget.getMessage().getContents() instanceof TranslatableContents contents
+							&& contents.getKey().equals(LAST_VANILLA_PAUSE_ICON))
+					.findFirst()
+					.orElseThrow(() -> new AssertionError("the pause menu has no " + LAST_VANILLA_PAUSE_ICON + " button"));
+			assertEquals(lastVanillaIcon.getY(), button.getY(), "row of the server list button");
+			assertTrue(button.getX() > lastVanillaIcon.getX(), "the server list button is not after vanilla's icons");
 		});
 		TestSupport.moveCursor(context, 0, 0);
 		context.takeScreenshot("pause_menu");

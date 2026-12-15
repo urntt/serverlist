@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.chat.report.Report;
 
 /**
  * Opening the server list while playing, and joining a server from it.
@@ -42,10 +43,11 @@ public final class WorldSwitch {
 			return false;
 		}
 
+		// Like the Disconnect button, only warn about a draft report that cannot be sent later.
 		minecraft.getReportingContext().draftReportHandled(minecraft, serverList, () -> {
 			minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
 			new JoinMultiplayerScreen(new TitleScreen()).join(server);
-		}, true);
+		}, true, Report::isUnreportableLater);
 		return true;
 	}
 }

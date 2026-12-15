@@ -103,7 +103,7 @@ public final class ServerListActions {
 
 	private static boolean press(final JoinMultiplayerScreen screen, final Action action, final InputWithModifiers input) {
 		Button button = action.button.apply((JoinMultiplayerScreenAccessor) screen);
-		if (!button.active || !button.visible) {
+		if (!button.active || !button.isVisible()) {
 			return false;
 		}
 		button.playDownSound(Minecraft.getInstance().getSoundManager());

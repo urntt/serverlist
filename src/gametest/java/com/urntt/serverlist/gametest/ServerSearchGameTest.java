@@ -6,6 +6,7 @@ import static com.urntt.serverlist.gametest.TestSupport.assertTrue;
 import static com.urntt.serverlist.gametest.TestSupport.click;
 import static com.urntt.serverlist.gametest.TestSupport.dragServer;
 import static com.urntt.serverlist.gametest.TestSupport.iconPoint;
+import static com.urntt.serverlist.gametest.TestSupport.joinPoint;
 import static com.urntt.serverlist.gametest.TestSupport.savedNames;
 import static com.urntt.serverlist.gametest.TestSupport.textPoint;
 import static com.urntt.serverlist.gametest.TestSupport.visibleNames;
@@ -105,6 +106,12 @@ public final class ServerSearchGameTest implements FabricClientGameTest {
 		context.clickScreenButton("gui.cancel");
 		context.waitForScreen(JoinMultiplayerScreen.class);
 		assertEquals(List.of("Charlie", "Delta", "Echo"), visibleNames(context, screen), "filter after returning from Edit");
+
+		// Vanilla only joins on a left click, also while filtering.
+		click(context, joinPoint(context, screen, "Echo"), InputConstants.MOUSE_BUTTON_MIDDLE);
+		context.waitTicks(5);
+		assertTrue(context.computeOnClient(client -> client.gui.screen() instanceof JoinMultiplayerScreen),
+				"a middle click on the icon joined a server while filtered");
 	}
 
 	/**
@@ -113,7 +120,7 @@ public final class ServerSearchGameTest implements FabricClientGameTest {
 	 */
 	private static void pressWithModifiers(final ClientGameTestContext context, final InputConstants.Key key, final int modifiers) {
 		context.runOnClient(client -> {
-			KeyEvent event = new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), modifiers);
+			KeyEvent event = new KeyEvent(key.getValue(), SDLKeyboard.SDL_GetKeyFromScancode(key.getValue(), (short) 0, false), modifiers, false);
 			client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.PRESS, event);
 			client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.RELEASE, event);
 		});

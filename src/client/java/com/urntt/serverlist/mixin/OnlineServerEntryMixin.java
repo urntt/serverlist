@@ -3,7 +3,6 @@ package com.urntt.serverlist.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.urntt.serverlist.ServerListClient;
 import com.urntt.serverlist.multiplayer.PingDisplay;
 import com.urntt.serverlist.multiplayer.ServerFilter;
@@ -14,6 +13,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.SelectableEntry;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
@@ -70,12 +70,12 @@ abstract class OnlineServerEntryMixin {
 	}
 
 	/**
-	 * Handles clicks itself while the filter is active, doing only what vanilla does apart from moving: joining
-	 * from the icon or on a double click, and selecting the entry.
+	 * Handles left clicks itself while the filter is active, doing only what vanilla does apart from moving: joining
+	 * from the icon or on a double click, and selecting the entry. Vanilla ignores the other buttons.
 	 */
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void serverlist$clickWithoutMoving(final MouseButtonEvent event, final boolean doubleClick, final CallbackInfoReturnable<Boolean> cir) {
-		if (!this.serverlist$isFiltered()) {
+		if (!event.isLeftMouse() || !this.serverlist$isFiltered()) {
 			return;
 		}
 
@@ -105,15 +105,15 @@ abstract class OnlineServerEntryMixin {
 			method = "extractContent",
 			at = @At(
 					value = "INVOKE",
-					target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+					target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
 	private boolean serverlist$hideMoveArrowsWhileFiltered(
-			final GuiGraphicsExtractor graphics, final RenderPipeline pipeline, final Identifier sprite,
+			final GuiGraphicsExtractor graphics, final GuiPipeline pipeline, final Identifier sprite,
 			final int x, final int y, final int width, final int height) {
 		return !(PingDisplay.isMoveSprite(sprite) && this.serverlist$isFiltered());
 	}
 
 	@WrapOperation(
-			method = "extractContent",
+			method = "pingIfNeeded",
 			at = @At(value = "INVOKE", target = "Ljava/util/concurrent/ThreadPoolExecutor;submit(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;"))
 	private Future<?> serverlist$configurePingerThreads(final ThreadPoolExecutor pool, final Runnable task, final Operation<Future<?>> original) {
 		PingerThreads.configure(pool, ServerListClient.settings().fasterServerPings());
@@ -122,7 +122,7 @@ abstract class OnlineServerEntryMixin {
 
 	@Inject(method = "extractContent", at = @At("TAIL"))
 	private void serverlist$drawLatency(
-			final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a, final CallbackInfo ci) {
+			final GuiGraphicsExtractor graphics, final boolean hovered, final CallbackInfo ci) {
 		if (ServerListClient.settings().showPingMs()) {
 			PingDisplay.draw(graphics, this.minecraft.font, (ServerSelectionList.OnlineServerEntry) (Object) this, this.serverData);
 		}

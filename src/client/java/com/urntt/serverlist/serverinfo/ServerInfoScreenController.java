@@ -164,7 +164,7 @@ public final class ServerInfoScreenController {
 
 		int centerX = screen.width / 2;
 		for (AbstractWidget widget : widgets) {
-			if (!known.contains(widget) && widget.visible
+			if (!known.contains(widget) && widget.isVisible()
 					&& widget.getRight() > centerX - COLUMN_HALF_WIDTH && widget.getX() < centerX + COLUMN_HALF_WIDTH
 					&& widget.getY() >= address.getBottom()) {
 				state.adopted.add(widget);
