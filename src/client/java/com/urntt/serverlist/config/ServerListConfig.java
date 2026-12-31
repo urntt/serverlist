@@ -8,6 +8,7 @@ import com.urntt.serverlist.compat.OneConfigBridge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +16,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The mod's own settings and the configuration mode, persisted as JSON. Every change is written to disk immediately.
  *
- * <p>Each setting switches one feature that changes vanilla behavior. All of them are enabled by default.
+ * <p>Each on/off setting switches one feature that changes vanilla behavior. All of them are enabled by default,
+ * except automatic reconnecting.
  */
 public final class ServerListConfig implements ServerListSettings {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ServerListClient.MOD_ID);
@@ -90,10 +92,10 @@ public final class ServerListConfig implements ServerListSettings {
 		this.save();
 	}
 
-	/** The custom settings never turn the key bindings off; unbinding them does. */
+	/** The custom settings never turn the whole mod off; {@link ConfigMode#DISABLED} does. */
 	@Override
-	public boolean shortcuts() {
-		return SettingValues.DEFAULTS.shortcuts();
+	public boolean enabled() {
+		return SettingValues.DEFAULTS.enabled();
 	}
 
 	@Override
@@ -156,6 +158,66 @@ public final class ServerListConfig implements ServerListSettings {
 		this.save();
 	}
 
+	@Override
+	public boolean reconnectButton() {
+		return this.settings.reconnectButton;
+	}
+
+	public void setReconnectButton(final boolean value) {
+		this.settings.reconnectButton = value;
+		this.save();
+	}
+
+	@Override
+	public boolean autoReconnect() {
+		return this.settings.autoReconnect;
+	}
+
+	public void setAutoReconnect(final boolean value) {
+		this.settings.autoReconnect = value;
+		this.save();
+	}
+
+	@Override
+	public int reconnectDelaySeconds() {
+		return this.settings.reconnectDelaySeconds;
+	}
+
+	public void setReconnectDelaySeconds(final int value) {
+		this.settings.reconnectDelaySeconds = ReconnectRules.clampDelaySeconds(value);
+		this.save();
+	}
+
+	@Override
+	public int reconnectMaxAttempts() {
+		return this.settings.reconnectMaxAttempts;
+	}
+
+	public void setReconnectMaxAttempts(final int value) {
+		this.settings.reconnectMaxAttempts = ReconnectRules.clampMaxAttempts(value);
+		this.save();
+	}
+
+	@Override
+	public List<String> reconnectKeywords() {
+		return this.settings.reconnectKeywords;
+	}
+
+	public void setReconnectKeywords(final List<String> value) {
+		this.settings.reconnectKeywords = ReconnectRules.normalizeKeywords(value);
+		this.save();
+	}
+
+	@Override
+	public boolean joinActions() {
+		return this.settings.joinActions;
+	}
+
+	public void setJoinActions(final boolean value) {
+		this.settings.joinActions = value;
+		this.save();
+	}
+
 	private void save() {
 		try {
 			Files.createDirectories(this.path.getParent());
@@ -176,12 +238,23 @@ public final class ServerListConfig implements ServerListSettings {
 		private boolean showPingMs = SettingValues.DEFAULTS.showPingMs();
 		private boolean fasterServerPings = SettingValues.DEFAULTS.fasterServerPings();
 		private boolean skipReverseDnsForIpAddresses = SettingValues.DEFAULTS.skipReverseDnsForIpAddresses();
+		private boolean reconnectButton = SettingValues.DEFAULTS.reconnectButton();
+		private boolean autoReconnect = SettingValues.DEFAULTS.autoReconnect();
+		private int reconnectDelaySeconds = SettingValues.DEFAULTS.reconnectDelaySeconds();
+		private int reconnectMaxAttempts = SettingValues.DEFAULTS.reconnectMaxAttempts();
+		private List<String> reconnectKeywords = SettingValues.DEFAULTS.reconnectKeywords();
+		private boolean joinActions = SettingValues.DEFAULTS.joinActions();
 
-		/** Replaces a mode that a hand-edited file left empty or misspelled. */
+		/** Repairs values that a hand-edited file left empty, misspelled or out of range. */
 		private Settings normalized() {
 			if (this.mode == null) {
 				this.mode = DEFAULT_MODE;
 			}
+			this.reconnectDelaySeconds = ReconnectRules.clampDelaySeconds(this.reconnectDelaySeconds);
+			this.reconnectMaxAttempts = ReconnectRules.clampMaxAttempts(this.reconnectMaxAttempts);
+			this.reconnectKeywords = this.reconnectKeywords == null
+					? SettingValues.DEFAULTS.reconnectKeywords()
+					: ReconnectRules.normalizeKeywords(this.reconnectKeywords);
 			return this;
 		}
 	}

@@ -3,6 +3,9 @@
 	"package": "com.urntt.serverlist.mixin",
 	"compatibilityLevel": "JAVA_${java_version}",
 	"client": [
+		"ConnectionMixin",
+		"ConnectScreenMixin",
+		"DisconnectedScreenMixin",
 		"JoinMultiplayerScreenAccessor",
 		"JoinMultiplayerScreenMixin",
 		"KeyBindsListKeyEntryMixin",
@@ -12,6 +15,7 @@
 		"OnlineServerEntryMixin",
 		"PauseScreenMixin",
 		"ScreenChildrenAccessor",
+		"ServerDataMixin",
 		"ServerNameResolverMixin",
 		"ServerSelectionListAccessor",
 		"ServerSelectionListMixin"

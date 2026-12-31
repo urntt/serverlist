@@ -66,8 +66,17 @@ public final class ServerInfoScreenController {
 		ScreenEvents.AFTER_INIT.register(LAYOUT_PHASE, (client, screen, width, height) -> {
 			if (screen instanceof ManageServerScreen manageServerScreen) {
 				arrange(client, manageServerScreen);
+				keepFields(manageServerScreen);
 			}
 		});
+	}
+
+	/** Keeps an unsaved name and address when a widget in the option area opens another screen and returns. */
+	private static void keepFields(final ManageServerScreen screen) {
+		ManageServerScreenAccessor vanilla = (ManageServerScreenAccessor) screen;
+		ServerInfoScreenState state = ((ManageServerScreenExt) screen).serverlist$state();
+		state.restoreFields(vanilla.serverlist$nameEdit(), vanilla.serverlist$ipEdit());
+		ScreenEvents.remove(screen).register(removed -> state.rememberFields(vanilla.serverlist$nameEdit(), vanilla.serverlist$ipEdit()));
 	}
 
 	private static void arrange(final Minecraft minecraft, final ManageServerScreen screen) {

@@ -6,33 +6,39 @@ import static com.urntt.serverlist.gametest.TestSupport.assertTrue;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.urntt.serverlist.ServerListClient;
+import com.urntt.serverlist.automation.JoinAction;
+import com.urntt.serverlist.automation.JoinTrigger;
+import com.urntt.serverlist.automation.ReconnectOverride;
+import com.urntt.serverlist.automation.ServerAutomation;
+import com.urntt.serverlist.automation.ServerAutomationScreen;
+import com.urntt.serverlist.automation.ServerSession;
 import com.urntt.serverlist.compat.OneConfigBridge;
 import com.urntt.serverlist.config.ConfigMode;
+import com.urntt.serverlist.config.ReconnectKeywordsScreen;
+import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.config.ServerListConfig;
 import com.urntt.serverlist.config.ServerListConfigScreen;
 import com.urntt.serverlist.config.SettingKeys;
 import com.urntt.serverlist.config.SettingValues;
 import com.urntt.serverlist.multiplayer.ServerListScreenExt;
+import com.urntt.serverlist.reconnect.ReconnectKeywords;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.components.events.ContainerEventHandler;
-import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.ManageServerScreen;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -44,8 +50,13 @@ import net.minecraft.network.chat.Component;
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class ConfigGameTest implements FabricClientGameTest {
-	/** The six on/off settings below the mode button. */
-	private static final int SETTING_TOGGLES = 6;
+	/** The on/off settings below the mode button. */
+	private static final int SETTING_TOGGLES = 9;
+
+	/** Mouse wheel steps to the end of the mod's OneConfig page, or past it. */
+	private static final int ONECONFIG_SCROLL_STEPS = 10;
+	/** The label of the buttons that remove a row. */
+	private static final String REMOVE_SYMBOL = "✕";
 
 	@Override
 	public void runTest(final ClientGameTestContext context) {
@@ -65,12 +76,15 @@ public final class ConfigGameTest implements FabricClientGameTest {
 		ServerListConfig reloaded = ServerListConfig.load(ServerListConfig.defaultPath());
 		assertTrue(!reloaded.showPingMs() && !reloaded.skipReverseDnsForIpAddresses(), "changed settings were not saved");
 		assertTrue(reloaded.dragToReorder() && reloaded.fasterServerPings(), "unchanged settings were not kept");
+		testReconnectSettings(config);
 		TestSupport.resetConfig();
 
+		testKeywordEditor(context, config);
 		testDisabledServerList(context, config);
 
 		screenshotScreens(context, "en_us");
 		TestSupport.setLanguage(context, "zh_cn");
+		testEnglishKeywordInOtherLanguage(context);
 		screenshotScreens(context, "zh_cn");
 		TestSupport.setLanguage(context, "en_us");
 		context.setScreen(TitleScreen::new);
@@ -94,11 +108,11 @@ public final class ConfigGameTest implements FabricClientGameTest {
 
 		openConfigScreen(context);
 		assertEquals(!oneConfigInstalled, settingsActive(context), "settings editable in the default mode");
-		hoverWidget(context, widget -> widget instanceof CycleButton<?> cycle && cycle.getValue() instanceof ConfigMode);
+		TestSupport.hoverWidget(context, widget -> widget instanceof CycleButton<?> cycle && cycle.getValue() instanceof ConfigMode);
 		context.takeScreenshot("config_default_mode");
 		for (int i = 1; i <= modes.size(); i++) {
 			ConfigMode expected = modes.get(i % modes.size());
-			clickWidget(context, widget -> widget instanceof CycleButton<?> cycle && cycle.getValue() instanceof ConfigMode);
+			TestSupport.clickWidget(context, widget -> widget instanceof CycleButton<?> cycle && cycle.getValue() instanceof ConfigMode);
 			context.waitForScreen(ServerListConfigScreen.class);
 			context.waitTicks(2);
 			assertEquals(expected, config.storedMode(), "mode after clicking the mode button");
@@ -128,15 +142,89 @@ public final class ConfigGameTest implements FabricClientGameTest {
 	/** In OneConfig mode, OneConfig's settings apply and the screen links to the mod's OneConfig page. */
 	private static void testOneConfigMode(final ClientGameTestContext context) {
 		assertTrue(ServerListClient.settings().showPingMs(), "OneConfig mode applies the custom settings instead of OneConfig's");
+		assertEquals(SettingValues.DEFAULTS, SettingValues.copyOf(ServerListClient.settings()), "OneConfig's defaults");
 
 		Component openLabel = Component.translatable(SettingKeys.OPEN_ONECONFIG);
-		clickWidget(context, widget -> widget instanceof Button && widget.getMessage().equals(openLabel));
+		TestSupport.clickWidget(context, widget -> widget instanceof Button && widget.getMessage().equals(openLabel));
 		context.waitFor(client -> client.gui.screen() != null && !(client.gui.screen() instanceof ServerListConfigScreen));
 		context.waitTicks(20);
 		context.takeScreenshot("oneconfig_page");
+		// The reconnecting settings are further down the page.
+		double[] center = context.computeOnClient(client -> new double[] {client.gui.screen().width / 2.0, client.gui.screen().height / 2.0});
+		TestSupport.moveCursor(context, center[0], center[1]);
+		for (int i = 0; i < ONECONFIG_SCROLL_STEPS; i++) {
+			context.getInput().scroll(-1);
+			context.waitTicks(2);
+		}
+		context.waitTicks(20);
+		context.takeScreenshot("oneconfig_page_reconnect");
 		String shown = context.computeOnClient(client -> client.gui.screen().getClass().getName());
 		LOGGER.info("Open in OneConfig shows {}", shown);
 		openConfigScreen(context);
+	}
+
+	/** Numbers outside their range and useless keywords never reach the settings or the file. */
+	private static void testReconnectSettings(final ServerListConfig config) {
+		config.setAutoReconnect(true);
+		config.setReconnectDelaySeconds(ReconnectRules.MAX_DELAY_SECONDS + 1);
+		config.setReconnectMaxAttempts(0);
+		config.setReconnectKeywords(List.of(" first ", "", "second", "first"));
+		for (ServerListConfig saved : List.of(config, ServerListConfig.load(ServerListConfig.defaultPath()))) {
+			assertTrue(saved.autoReconnect(), "automatic reconnecting was not saved");
+			assertEquals(ReconnectRules.MAX_DELAY_SECONDS, saved.reconnectDelaySeconds(), "delay above the maximum");
+			assertEquals(ReconnectRules.MIN_MAX_ATTEMPTS, saved.reconnectMaxAttempts(), "attempts below the minimum");
+			assertEquals(List.of("first", "second"), saved.reconnectKeywords(), "keywords with spaces, blanks and duplicates");
+		}
+	}
+
+	/** Done saves the edited keywords, Cancel does not, and the defaults can be restored. */
+	private static void testKeywordEditor(final ClientGameTestContext context, final ServerListConfig config) {
+		Component open = Component.translatable(SettingKeys.RECONNECT_KEYWORDS);
+		openConfigScreen(context);
+		TestSupport.clickButton(context, open);
+		context.waitForScreen(ReconnectKeywordsScreen.class);
+
+		TestSupport.clickButton(context, Component.literal(REMOVE_SYMBOL));
+		TestSupport.clickButton(context, Component.translatable(SettingKeys.RECONNECT_KEYWORDS + ".add"));
+		context.runOnClient(client -> TestSupport.widgets(client).stream()
+				.filter(EditBox.class::isInstance).map(EditBox.class::cast).toList().getLast().setValue("maintenance"));
+		TestSupport.clickButton(context, CommonComponents.GUI_CANCEL);
+		context.waitForScreen(ServerListConfigScreen.class);
+		assertEquals(ReconnectRules.DEFAULT_KEYWORDS, config.reconnectKeywords(), "keywords after Cancel");
+
+		TestSupport.clickButton(context, open);
+		context.waitForScreen(ReconnectKeywordsScreen.class);
+		TestSupport.clickButton(context, Component.literal(REMOVE_SYMBOL));
+		TestSupport.clickButton(context, Component.translatable(SettingKeys.RECONNECT_KEYWORDS + ".add"));
+		context.waitTick();
+		TestSupport.clickWidget(context, widget -> widget instanceof EditBox field && field.getValue().isEmpty());
+		context.getInput().typeChars("maintenance");
+		context.waitTick();
+		TestSupport.clickButton(context, CommonComponents.GUI_DONE);
+		context.waitForScreen(ServerListConfigScreen.class);
+		List<String> expected = new ArrayList<>(ReconnectRules.DEFAULT_KEYWORDS);
+		expected.removeFirst();
+		expected.add("maintenance");
+		assertEquals(expected, ServerListConfig.load(ServerListConfig.defaultPath()).reconnectKeywords(), "saved keywords after Done");
+
+		TestSupport.clickButton(context, open);
+		context.waitForScreen(ReconnectKeywordsScreen.class);
+		TestSupport.clickButton(context, Component.translatable(SettingKeys.RECONNECT_KEYWORDS + ".reset"));
+		TestSupport.clickButton(context, CommonComponents.GUI_DONE);
+		context.waitForScreen(ServerListConfigScreen.class);
+		assertEquals(ReconnectRules.DEFAULT_KEYWORDS, config.reconnectKeywords(), "keywords after Reset to Defaults");
+		context.setScreen(TitleScreen::new);
+	}
+
+	/** Vanilla's messages match English keywords although the player sees them in another language. */
+	private static void testEnglishKeywordInOtherLanguage(final ClientGameTestContext context) {
+		context.runOnClient(client -> {
+			Component timeout = Component.translatable("disconnect.timeout");
+			LOGGER.info("Vanilla's timeout message in Chinese: {}", timeout.getString());
+			assertTrue(!timeout.getString().toLowerCase(Locale.ROOT).contains("timed out"), "vanilla's timeout message is not translated");
+			assertTrue(ReconnectKeywords.matches(timeout, List.of("timed out")), "the English keyword does not match vanilla's Chinese timeout message");
+			assertTrue(ReconnectKeywords.matches(timeout, List.of(timeout.getString())), "the shown Chinese text does not match");
+		});
 	}
 
 	/**
@@ -185,35 +273,36 @@ public final class ConfigGameTest implements FabricClientGameTest {
 		context.takeScreenshot("server_info_" + language);
 		TestServerInfoExtension.enabled = false;
 		ForeignWidget.enabled = false;
+
+		openConfigScreen(context);
+		TestSupport.hoverWidget(context, widget -> widget.getMessage().equals(Component.translatable(SettingKeys.RECONNECT_KEYWORDS)));
+		context.takeScreenshot("config_reconnect_" + language);
+		TestSupport.clickButton(context, Component.translatable(SettingKeys.RECONNECT_KEYWORDS));
+		context.waitForScreen(ReconnectKeywordsScreen.class);
+		TestSupport.screenshot(context, "reconnect_keywords_" + language);
+
+		ServerData server = new ServerData("Local", "127.0.0.1", ServerData.Type.OTHER);
+		new ServerAutomation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT, List.of(
+				new JoinAction(JoinAction.Type.SEND_TEXT, "/server survival", 2),
+				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "1", 1),
+				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "14", 0))).applyTo(server);
+		context.setScreen(() -> new ServerAutomationScreen(new TitleScreen(), server));
+		context.waitTicks(2);
+		TestSupport.screenshot(context, "server_automation_" + language);
+		TestSupport.hoverWidget(context, widget -> widget.getMessage().getString().equals(ServerAutomationScreen.ADD.getString()));
+		TestSupport.screenshot(context, "server_automation_end_" + language);
+
+		context.runOnClient(client -> ServerSession.start(server));
+		context.setScreen(() -> new DisconnectedScreen(new TitleScreen(), Component.translatable("disconnect.lost"), Component.translatable("disconnect.timeout")));
+		context.waitTick();
+		TestSupport.screenshot(context, "disconnected_" + language);
+		context.setScreen(TitleScreen::new);
 	}
 
 	private static void openConfigScreen(final ClientGameTestContext context) {
 		context.setScreen(() -> new ServerListConfigScreen(new TitleScreen()));
 		// The option list positions its widgets while rendering, so let it render before clicking.
 		context.waitTicks(2);
-	}
-
-	/** Clicks the first widget of the open screen that matches, with the real mouse. */
-	private static void clickWidget(final ClientGameTestContext context, final Predicate<AbstractWidget> matches) {
-		TestSupport.click(context, widgetCenter(context, matches), InputConstants.MOUSE_BUTTON_LEFT);
-	}
-
-	/** Moves the cursor over the first widget of the open screen that matches, so its tooltip shows. */
-	private static void hoverWidget(final ClientGameTestContext context, final Predicate<AbstractWidget> matches) {
-		double[] center = widgetCenter(context, matches);
-		TestSupport.moveCursor(context, center[0], center[1]);
-		context.waitTicks(2);
-	}
-
-	/** The center, in GUI coordinates, of the first widget of the open screen that matches. */
-	private static double[] widgetCenter(final ClientGameTestContext context, final Predicate<AbstractWidget> matches) {
-		return context.computeOnClient(client -> {
-			AbstractWidget widget = widgets(client).stream()
-					.filter(matches)
-					.findFirst()
-					.orElseThrow(() -> new AssertionError("no matching widget on the screen"));
-			return new double[] {widget.getX() + widget.getWidth() / 2.0, widget.getY() + widget.getHeight() / 2.0};
-		});
 	}
 
 	private static boolean settingsActive(final ClientGameTestContext context) {
@@ -232,29 +321,11 @@ public final class ConfigGameTest implements FabricClientGameTest {
 
 	/** The on/off buttons of the settings, without the mode button. */
 	private static List<CycleButton<?>> settingToggles(final Minecraft client) {
-		List<CycleButton<?>> toggles = widgets(client).stream()
+		List<CycleButton<?>> toggles = TestSupport.widgets(client).stream()
 				.filter(widget -> widget instanceof CycleButton<?> cycle && cycle.getValue() instanceof Boolean)
 				.<CycleButton<?>>map(widget -> (CycleButton<?>) widget)
 				.toList();
 		assertEquals(SETTING_TOGGLES, toggles.size(), "on/off settings on the configuration screen");
 		return toggles;
-	}
-
-	private static List<AbstractWidget> widgets(final Minecraft client) {
-		Screen screen = Objects.requireNonNull(client.gui.screen(), "no screen is open");
-		List<AbstractWidget> widgets = new ArrayList<>();
-		collect(screen.children(), widgets);
-		return widgets;
-	}
-
-	private static void collect(final List<? extends GuiEventListener> listeners, final List<AbstractWidget> widgets) {
-		for (GuiEventListener listener : listeners) {
-			if (listener instanceof AbstractWidget widget) {
-				widgets.add(widget);
-			}
-			if (listener instanceof ContainerEventHandler container) {
-				collect(container.children(), widgets);
-			}
-		}
 	}
 }

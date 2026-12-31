@@ -5,7 +5,11 @@ import static com.urntt.serverlist.gametest.TestSupport.assertEquals;
 import static com.urntt.serverlist.gametest.TestSupport.assertNoOverlap;
 import static com.urntt.serverlist.gametest.TestSupport.assertTrue;
 
+import com.urntt.serverlist.ServerListClient;
 import com.urntt.serverlist.api.ServerInfoScreenContext;
+import com.urntt.serverlist.automation.AutomationServerInfoExtension;
+import com.urntt.serverlist.automation.ServerAutomationScreen;
+import com.urntt.serverlist.config.ConfigMode;
 import com.urntt.serverlist.mixin.ManageServerScreenAccessor;
 import com.urntt.serverlist.serverinfo.ManageServerScreenExt;
 import com.urntt.serverlist.serverinfo.ServerInfoLayout;
@@ -45,6 +49,8 @@ public final class ServerInfoScreenGameTest implements FabricClientGameTest {
 		assertDefaultLayout(context, screen);
 		context.takeScreenshot("server_info_default");
 
+		testAutomationRow(context, results);
+
 		TestServerInfoExtension.enabled = true;
 		ForeignWidget.enabled = true;
 		screen = open(context, results);
@@ -78,14 +84,41 @@ public final class ServerInfoScreenGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Without extra widgets, the resource pack button stays at its vanilla position and Done and Cancel sit side by
+	 * The mod's own row opens the per-server settings. Coming back keeps a name and address that were typed but not
+	 * saved. In disabled mode there is no such row.
+	 */
+	private static void testAutomationRow(final ClientGameTestContext context, final List<Boolean> results) {
+		ManageServerScreen screen = open(context, results);
+		ManageServerScreenAccessor vanilla = (ManageServerScreenAccessor) screen;
+		context.runOnClient(client -> {
+			vanilla.serverlist$nameEdit().setValue("Typed name");
+			vanilla.serverlist$ipEdit().setValue("typed.example");
+		});
+		TestSupport.clickButton(context, AutomationServerInfoExtension.OPEN);
+		context.waitForScreen(ServerAutomationScreen.class);
+		context.clickScreenButton("gui.cancel");
+		context.waitForScreen(ManageServerScreen.class);
+		context.waitTick();
+		assertTrue(TestSupport.currentScreen(context) == screen, "returned to another server info screen");
+		assertEquals("Typed name", context.computeOnClient(client -> vanilla.serverlist$nameEdit().getValue()), "unsaved name after returning");
+		assertEquals("typed.example", context.computeOnClient(client -> vanilla.serverlist$ipEdit().getValue()), "unsaved address after returning");
+		assertDefaultLayout(context, screen);
+
+		ServerListClient.config().setMode(ConfigMode.DISABLED);
+		open(context, results);
+		assertTrue(!TestSupport.hasWidget(context, AutomationServerInfoExtension.OPEN), "the server info screen has the mod's row in disabled mode");
+		ServerListClient.config().setMode(ConfigMode.CUSTOM);
+	}
+
+	/**
+	 * Without other mods' widgets, the resource pack button stays at its vanilla position and Done and Cancel sit side by
 	 * side at the bottom.
 	 */
 	private static void assertDefaultLayout(final ClientGameTestContext context, final ManageServerScreen screen) {
 		context.runOnClient(client -> {
 			ManageServerScreenExt ext = (ManageServerScreenExt) screen;
 			ManageServerScreenAccessor vanilla = (ManageServerScreenAccessor) screen;
-			assertEquals(screen.height / 4 + 72, ext.serverlist$resourcePackButton().getY(), "resource pack button y without extra widgets");
+			assertEquals(screen.height / 4 + 72, ext.serverlist$resourcePackButton().getY(), "resource pack button y without other mods' widgets");
 			assertFooter(screen, vanilla.serverlist$addButton(), ext.serverlist$cancelButton());
 			assertNoOverlap(allWidgets(screen), "default server info screen");
 		});

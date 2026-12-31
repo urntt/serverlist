@@ -1,10 +1,13 @@
 package com.urntt.serverlist;
 
+import com.urntt.serverlist.automation.JoinActionRunner;
+import com.urntt.serverlist.automation.ServerSession;
 import com.urntt.serverlist.config.ServerListConfig;
 import com.urntt.serverlist.config.ServerListConfigScreen;
 import com.urntt.serverlist.config.ServerListSettings;
 import com.urntt.serverlist.multiplayer.ServerListScreenHooks;
 import com.urntt.serverlist.multiplayer.WorldSwitch;
+import com.urntt.serverlist.reconnect.ReconnectControls;
 import com.urntt.serverlist.serverinfo.ServerInfoScreenController;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -22,6 +25,9 @@ public final class ServerListClient implements ClientModInitializer {
 		ServerListScreenHooks.register();
 		ServerInfoScreenController.register();
 		WorldSwitch.registerOpenKey();
+		ServerSession.register();
+		ReconnectControls.register();
+		JoinActionRunner.register();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (ServerListKeyMappings.openConfig().consumeClick()) {
 				ServerListConfigScreen.open(client);

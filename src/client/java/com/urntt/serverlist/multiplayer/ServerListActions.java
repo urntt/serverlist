@@ -49,7 +49,7 @@ public final class ServerListActions {
 	 * @return whether the press was consumed
 	 */
 	public static boolean mousePressed(final JoinMultiplayerScreen screen, final MouseButtonEvent event) {
-		if (!ServerListClient.settings().shortcuts()) {
+		if (!ServerListClient.settings().enabled()) {
 			return false;
 		}
 		ServerSelectionList list = list(screen);
@@ -77,7 +77,7 @@ public final class ServerListActions {
 			return true;
 		}
 
-		if (!ServerListClient.settings().shortcuts() || screen.getFocused() instanceof EditBox) {
+		if (!ServerListClient.settings().enabled() || screen.getFocused() instanceof EditBox) {
 			return false;
 		}
 

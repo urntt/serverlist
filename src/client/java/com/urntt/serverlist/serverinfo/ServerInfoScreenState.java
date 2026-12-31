@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,6 +22,9 @@ public final class ServerInfoScreenState {
 	/** Widgets removed from the screen and shown inside {@link #scrollContainer} instead. */
 	final List<AbstractWidget> scrolled = new ArrayList<>();
 	@Nullable AbstractWidget scrollContainer;
+	/** What the name and address fields held when the screen was last left, or {@code null} once they are back. */
+	private @Nullable String unsavedName;
+	private @Nullable String unsavedAddress;
 
 	/**
 	 * Starts a new generation if {@code generation} differs from the current one.
@@ -38,6 +42,25 @@ public final class ServerInfoScreenState {
 		this.scrolled.clear();
 		this.scrollContainer = null;
 		return true;
+	}
+
+	/**
+	 * Remembers the name and address fields when the screen is left. Vanilla fills them from the saved server again when
+	 * the player comes back, for example from a screen that a widget in the option area opened.
+	 */
+	void rememberFields(final EditBox name, final EditBox address) {
+		this.unsavedName = name.getValue();
+		this.unsavedAddress = address.getValue();
+	}
+
+	/** Puts back what {@link #rememberFields} remembered, if anything. */
+	void restoreFields(final EditBox name, final EditBox address) {
+		if (this.unsavedName != null && this.unsavedAddress != null) {
+			name.setValue(this.unsavedName);
+			address.setValue(this.unsavedAddress);
+			this.unsavedName = null;
+			this.unsavedAddress = null;
+		}
 	}
 
 	/** Runs the save actions registered by extensions. Called when the player presses Done. */

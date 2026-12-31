@@ -24,7 +24,7 @@ public final class WorldSwitch {
 	public static void registerOpenKey() {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (ServerListKeyMappings.open().consumeClick()) {
-				if (ServerListClient.settings().shortcuts() && client.gui.screen() == null && client.level != null) {
+				if (ServerListClient.settings().enabled() && client.gui.screen() == null && client.level != null) {
 					client.gui.setScreen(new JoinMultiplayerScreen(null));
 				}
 			}

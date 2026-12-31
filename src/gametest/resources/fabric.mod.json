@@ -10,7 +10,9 @@
 			"com.urntt.serverlist.gametest.ServerListScreenGameTest",
 			"com.urntt.serverlist.gametest.ServerSearchGameTest",
 			"com.urntt.serverlist.gametest.ServerInfoScreenGameTest",
-			"com.urntt.serverlist.gametest.MultiplayerGameTest"
+			"com.urntt.serverlist.gametest.MultiplayerGameTest",
+			"com.urntt.serverlist.gametest.ReconnectGameTest",
+			"com.urntt.serverlist.gametest.JoinActionsGameTest"
 		],
 		"serverlist": [
 			"com.urntt.serverlist.gametest.TestServerInfoExtension"

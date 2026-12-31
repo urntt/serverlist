@@ -3,7 +3,7 @@
 	"id": "serverlist",
 	"version": "${version}",
 	"name": "serverlist",
-	"description": "Makes the multiplayer server list more usable: drag-and-drop reordering, edit and delete shortcuts, search, faster pings, quick access from the pause menu, and a shared area on the server info screen for other mods.",
+	"description": "Makes the multiplayer server list more usable: drag-and-drop reordering, edit and delete shortcuts, search, faster pings, quick access from the pause menu, reconnecting by button or automatically, actions after joining a server, and a shared area on the server info screen for other mods.",
 	"authors": [
 		"urntt"
 	],
@@ -24,6 +24,9 @@
 		],
 		"oneconfig:config": [
 			"com.urntt.serverlist.compat.oneconfig.OneConfigIntegration"
+		],
+		"serverlist": [
+			"com.urntt.serverlist.automation.AutomationServerInfoExtension"
 		]
 	},
 	"mixins": [

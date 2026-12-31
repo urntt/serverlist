@@ -3,11 +3,13 @@
 	"package": "com.urntt.serverlist.gametest.mixin",
 	"compatibilityLevel": "JAVA_${java_version}",
 	"client": [
+		"ChatComponentAccessor",
 		"FakeEssentialServerListMixin",
 		"ForeignServerInfoWidgetMixin",
 		"KeyBindsListKeyEntryAccessor",
 		"KeyBindsScreenAccessor",
 		"ServerNameResolverInvoker",
+		"ServerSessionAccessor",
 		"SlowServerPingMixin"
 	],
 	"injectors": {

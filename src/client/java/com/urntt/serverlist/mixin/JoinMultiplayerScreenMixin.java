@@ -1,7 +1,9 @@
 package com.urntt.serverlist.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.urntt.serverlist.ServerListClient;
+import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.multiplayer.ServerDragHandler;
 import com.urntt.serverlist.multiplayer.ServerListScreenExt;
 import com.urntt.serverlist.multiplayer.ServerSearchBox;
@@ -27,7 +29,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Adds the search box above the footer buttons, leaves the current world before joining a server from a list
- * that was opened in game, and stores the screen's drag-and-drop state.
+ * that was opened in game, saves the per-server settings of an edited server, and stores the screen's
+ * drag-and-drop state.
  */
 @Mixin(JoinMultiplayerScreen.class)
 abstract class JoinMultiplayerScreenMixin extends Screen implements ServerListScreenExt {
@@ -37,6 +40,9 @@ abstract class JoinMultiplayerScreenMixin extends Screen implements ServerListSc
 
 	@Shadow
 	protected ServerSelectionList serverSelectionList;
+
+	@Shadow
+	private ServerData editingServer;
 
 	@Unique
 	private @Nullable EditBox serverlist$searchBox;
@@ -65,6 +71,14 @@ abstract class JoinMultiplayerScreenMixin extends Screen implements ServerListSc
 			this.serverlist$searchBox = searchBox;
 		}
 		return footer;
+	}
+
+	/** Vanilla copies an edited server's name, address and resource pack choice back one by one, and then saves. */
+	@Inject(
+			method = "editServerCallback",
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ServerList;save()V"))
+	private void serverlist$saveEditedAutomation(final boolean result, final CallbackInfo ci, @Local final ServerData current) {
+		ServerAutomation.of(this.editingServer).applyTo(current);
 	}
 
 	@Inject(method = "join", at = @At("HEAD"), cancellable = true)

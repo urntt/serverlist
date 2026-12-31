@@ -1,12 +1,17 @@
 package com.urntt.serverlist.compat.oneconfig;
 
 import com.urntt.serverlist.ServerListClient;
+import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.config.ServerListSettings;
 import com.urntt.serverlist.config.SettingKeys;
 import com.urntt.serverlist.config.SettingValues;
+import java.util.Arrays;
+import java.util.List;
 import org.polyfrost.oneconfig.api.config.v1.Config;
 import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
+import org.polyfrost.oneconfig.api.config.v1.annotations.TextList;
 
 /**
  * The settings OneConfig manages in OneConfig mode, with the same defaults as the mod's own settings. Titles,
@@ -62,6 +67,48 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 			subcategory = SettingKeys.SECTION_PINGS)
 	public boolean skipReverseDnsForIpAddresses = SettingValues.DEFAULTS.skipReverseDnsForIpAddresses();
 
+	@Switch(
+			title = SettingKeys.RECONNECT_BUTTON,
+			description = SettingKeys.RECONNECT_BUTTON + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_RECONNECT)
+	public boolean reconnectButton = SettingValues.DEFAULTS.reconnectButton();
+
+	@Switch(
+			title = SettingKeys.AUTO_RECONNECT,
+			description = SettingKeys.AUTO_RECONNECT + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_RECONNECT)
+	public boolean autoReconnect = SettingValues.DEFAULTS.autoReconnect();
+
+	@Slider(
+			title = SettingKeys.RECONNECT_DELAY,
+			description = SettingKeys.RECONNECT_DELAY + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_RECONNECT,
+			min = ReconnectRules.MIN_DELAY_SECONDS,
+			max = ReconnectRules.MAX_DELAY_SECONDS,
+			step = 1.0F)
+	public float reconnectDelaySeconds = SettingValues.DEFAULTS.reconnectDelaySeconds();
+
+	@Slider(
+			title = SettingKeys.RECONNECT_MAX_ATTEMPTS,
+			description = SettingKeys.RECONNECT_MAX_ATTEMPTS + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_RECONNECT,
+			min = ReconnectRules.MIN_MAX_ATTEMPTS,
+			max = ReconnectRules.MAX_MAX_ATTEMPTS,
+			step = 1.0F)
+	public float reconnectMaxAttempts = SettingValues.DEFAULTS.reconnectMaxAttempts();
+
+	@TextList(
+			title = SettingKeys.RECONNECT_KEYWORDS,
+			description = SettingKeys.RECONNECT_KEYWORDS + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_RECONNECT)
+	public String[] reconnectKeywords = SettingValues.DEFAULTS.reconnectKeywords().toArray(String[]::new);
+
+	@Switch(
+			title = SettingKeys.JOIN_ACTIONS,
+			description = SettingKeys.JOIN_ACTIONS + SettingKeys.TOOLTIP,
+			subcategory = SettingKeys.SECTION_JOIN_ACTIONS)
+	public boolean joinActions = SettingValues.DEFAULTS.joinActions();
+
 	public ServerListOneConfig() {
 		super(FILE_NAME, ICON_PATH, ServerListClient.MOD_ID, Category.QOL);
 	}
@@ -71,10 +118,9 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 		return this.enabled ? this : SettingValues.DISABLED;
 	}
 
-	/** OneConfig has no switch for the key bindings; the card's toggle turns them off with everything else. */
 	@Override
-	public boolean shortcuts() {
-		return SettingValues.DEFAULTS.shortcuts();
+	public boolean enabled() {
+		return this.enabled;
 	}
 
 	@Override
@@ -105,5 +151,35 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 	@Override
 	public boolean skipReverseDnsForIpAddresses() {
 		return this.skipReverseDnsForIpAddresses;
+	}
+
+	@Override
+	public boolean reconnectButton() {
+		return this.reconnectButton;
+	}
+
+	@Override
+	public boolean autoReconnect() {
+		return this.autoReconnect;
+	}
+
+	@Override
+	public int reconnectDelaySeconds() {
+		return Math.round(this.reconnectDelaySeconds);
+	}
+
+	@Override
+	public int reconnectMaxAttempts() {
+		return Math.round(this.reconnectMaxAttempts);
+	}
+
+	@Override
+	public List<String> reconnectKeywords() {
+		return ReconnectRules.normalizeKeywords(Arrays.asList(this.reconnectKeywords));
+	}
+
+	@Override
+	public boolean joinActions() {
+		return this.joinActions;
 	}
 }

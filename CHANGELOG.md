@@ -6,9 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A Reconnect button on the screen that shows why the connection to a server was lost.
+- Automatic reconnecting, off by default: after a countdown, the mod reconnects when the disconnect reason contains one of the reconnect keywords. The delay, the number of attempts and the keywords can be changed, and each server can override whether it reconnects.
+- Join actions that a server's Edit Server Info screen sets up and the mod runs after joining: send a command or chat message, use a hotbar item, or click a menu slot. They run on every join or only after an automatic reconnect.
+
 ### Changed
 
 - Update to Minecraft 26.4.1.
+
+### Fixed
+
+- The reason a server gives for a disconnect is no longer sometimes replaced by a generic "Disconnected".
+- A name and address typed on the Add Server or Edit Server Info screen are kept when another mod's button in the shared area opens its own screen and returns.
 
 ## [1.1.1+26.4] - 2026-12-15
 

@@ -15,12 +15,9 @@ import com.urntt.serverlist.gametest.mixin.ServerNameResolverInvoker;
 import com.urntt.serverlist.mixin.ServerSelectionListAccessor;
 import com.urntt.serverlist.pause.PauseMenuButton;
 import com.urntt.serverlist.ping.PingerThreads;
-import java.io.IOException;
-import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -43,7 +40,6 @@ import net.minecraft.client.multiplayer.resolver.ServerAddressResolver;
 import net.minecraft.client.multiplayer.resolver.ServerNameResolver;
 import net.minecraft.client.multiplayer.resolver.ServerRedirectHandler;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.server.MinecraftServer;
 
 /**
  * Features that need a server: pings, the pause menu button, the open key, and switching servers from in game.
@@ -65,10 +61,8 @@ public final class MultiplayerGameTest implements FabricClientGameTest {
 		TestSupport.resetConfig();
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> DISCONNECTS.incrementAndGet());
 
-		Properties properties = new Properties();
-		properties.setProperty("server-port", Integer.toString(freePort()));
-		try (TestDedicatedServerContext server = context.worldBuilder().createServer(properties)) {
-			String address = "127.0.0.1:" + server.computeOnServer(MinecraftServer::getPort);
+		try (TestDedicatedServerContext server = TestSupport.createServer(context)) {
+			String address = TestSupport.serverData(server).ip;
 			testPings(context, address);
 			testReverseDns(context, address);
 
@@ -280,13 +274,5 @@ public final class MultiplayerGameTest implements FabricClientGameTest {
 			}
 		}
 		throw new AssertionError("The real server is not shown");
-	}
-
-	private static int freePort() {
-		try (ServerSocket socket = new ServerSocket(0)) {
-			return socket.getLocalPort();
-		} catch (IOException e) {
-			throw new AssertionError("Could not find a free port", e);
-		}
 	}
 }

@@ -4,7 +4,7 @@
 
 English | [中文](#中文)
 
-A client-side Fabric mod for Minecraft: Java Edition that makes the multiplayer server list more usable.
+A client-side Fabric mod for Minecraft: Java Edition that makes the multiplayer server list more usable, reconnects after a lost connection, and can act for you after joining a server.
 
 ## Features
 
@@ -16,6 +16,8 @@ A client-side Fabric mod for Minecraft: Java Edition that makes the multiplayer 
   - Vanilla pings at most five servers at a time, so a few slow or unreachable servers can keep the rest at "Pinging...". The mod pings up to 32 at a time; idle pinger threads stop after 30 seconds.
   - Servers entered as IP addresses no longer trigger a reverse DNS lookup when pinged or joined, which can take several seconds on some networks.
   - Each server shows its latency in milliseconds next to its player count, colored like the signal bars.
+- **Reconnect.** After a lost connection, a Reconnect button takes you back to the same server. Automatic reconnecting is off by default. Once you turn it on, it waits for a countdown and tries again, but only when the disconnect reason contains one of your keywords, such as "timed out" or "restart" (see [Reconnecting and join actions](#reconnecting-and-join-actions)).
+- **Join actions.** Set actions for a server that run by themselves after you join it: send a command or a chat message, use a hotbar item, or click a slot in a menu.
 - **Room for other mods on the Add/Edit Server screen.** Done and Cancel sit side by side at the bottom of the Add Server and Edit Server Info screens, which leaves room for more options above them. Mods can add their own buttons there through the mod's API, and the mod also arranges buttons that other mods place there by hand, so they no longer overlap.
 
 ## Installation
@@ -56,7 +58,7 @@ Open the settings screen from Mod Menu, or bind **Open Server List Settings** in
 
 OneConfig mode is the default, but it needs OneConfig: without OneConfig, the mode button shows Custom and the custom settings apply. Once OneConfig is installed, OneConfig mode applies, unless you have picked another mode.
 
-In custom mode, every feature that changes vanilla behavior can be turned off. All of them are on by default. Settings are saved to `config/serverlist.json` as soon as you change them.
+In custom mode, every feature that changes vanilla behavior can be turned off. All of them are on by default, except automatic reconnecting. Settings are saved to `config/serverlist.json` as soon as you change them.
 
 | Setting | Key in `serverlist.json` |
 | --- | --- |
@@ -66,11 +68,46 @@ In custom mode, every feature that changes vanilla behavior can be turned off. A
 | Pause Menu Button | `pauseMenuButton` |
 | Faster Pings | `fasterServerPings` |
 | Skip Reverse DNS for IPs | `skipReverseDnsForIpAddresses` |
+| Reconnect Button | `reconnectButton` |
+| Auto-Reconnect (off by default) | `autoReconnect` |
+| Delay (10 seconds; 5 to 300) | `reconnectDelaySeconds` |
+| Attempts (20; 1 to 100) | `reconnectMaxAttempts` |
+| Reconnect Keywords | `reconnectKeywords` |
+| Join Actions | `joinActions` |
+
+### Reconnecting and join actions
+
+Some servers do not allow reconnecting or acting automatically. Check a server's rules before you use these features there.
+
+**When the mod reconnects by itself.** All of these must be true:
+
+- Auto-Reconnect is on, for all servers in the settings or for this server.
+- The disconnect reason contains one of the reconnect keywords. Upper and lower case do not matter, and vanilla's own messages also match in English, whatever language the game uses. The defaults cover timeouts, broken connections and server restarts, but not kicks or bans.
+- The attempts are not used up. They count from the start again after one minute on the server.
+
+The disconnected screen shows the countdown. Press the button to reconnect right away, or stop automatic reconnecting. Leaving a server yourself never reconnects.
+
+**Settings for one server.** Select the server, press **Edit**, then **Auto-Reconnect & Join Actions...**:
+
+- **Auto-Reconnect** follows the mod's settings, or is always on or always off for this server.
+- **Run Join Actions** runs the actions on every join, or only after the mod reconnected automatically.
+- **Actions** run from top to bottom. Each one waits until it is possible, then for its own delay:
+
+| Action | What it does | Waits until |
+| --- | --- | --- |
+| Send Command or Chat | Sends the text. Text that starts with `/` is sent as a command. | The world is shown. |
+| Use Hotbar Item | Switches to hotbar slot 1 to 9 and uses the item once. | The slot has an item and no menu is open. |
+| Click Menu Slot | Left-clicks a slot of the open menu. Slots are counted from the top left, row by row, starting at 1. | The server opened a menu and the slot has an item. |
+
+If an action is not possible within ten seconds, it and the actions after it are skipped, and a chat message that only you can see says so. The actions run once per connection: being moved to another server of the same network does not start them again.
+
+The settings are saved with the server in vanilla's `servers.dat`. **Commands and messages are saved as plain text.** If you enter a password, for example in a `/login` command, do not share that file. The mod never writes the text to the game's log.
 
 ## Compatibility
 
 - **Essential** has its own drag-and-drop for the server list, but it stops working after you return from the Edit, Delete, Add, or Direct Connection screen. While Essential's drag-and-drop works, it handles dragging; once it stops, this mod takes over. Essential's "Show to Friends" button on the Edit Server Info screen is placed in the shared area like any other mod's button.
 - **Server Pinger Fixer**, **FastServerPings**, and **Fast IP Ping** overlap with the ping features. If you use one of them, you can turn off the matching setting.
+- **AutoReconnect Reforged** and other reconnecting mods overlap with reconnecting and join actions. Use only one of them: turn off Reconnect Button, Auto-Reconnect and Join Actions here, or remove the other mod.
 
 ## For mod developers
 
@@ -107,6 +144,7 @@ Declare it under the `serverlist` entrypoint and suggest serverlist, so your mod
 - `addRow(widget)` adds a full-width row; `addRow(left, right)` adds a row with two half-width widgets. Rows appear in the order of the providing mods' ids.
 - `serverData()` is the server being edited. On the Edit Server Info screen it is vanilla's working copy: vanilla saves it when the player presses Done and discards it on Cancel.
 - `onSave` actions run when the player presses Done, before the server list is saved.
+- A widget may open another screen and return. The name and address that the player typed are kept.
 
 The API lives in `com.urntt.serverlist.api` and follows the mod's Semantic Versioning. serverlist is only published on GitHub Releases, so download the jar and compile against it, for example with `compileOnly files("libs/serverlist-<version>.jar")`.
 
@@ -124,7 +162,7 @@ Build the mod:
 
 The jar is written to `build/libs/`.
 
-Run the client game tests, which start Minecraft and a local dedicated server and check every feature: dragging (also after returning from other screens), the key bindings and their rebinding, the search and its reorder lock, the pause menu button, switching servers from in game, the ping changes, the Add/Edit Server area and its API, and the settings and their modes:
+Run the client game tests, which start Minecraft and a local dedicated server and check every feature: dragging (also after returning from other screens), the key bindings and their rebinding, the search and its reorder lock, the pause menu button, switching servers from in game, the ping changes, the Add/Edit Server area and its API, reconnecting, the join actions, and the settings and their modes:
 
 ```bash
 ./gradlew runClientGameTest
@@ -154,7 +192,7 @@ The mod icon is rendered from `art/icon.svg`.
 
 [English](#english) | 中文
 
-一个适用于 Minecraft: Java Edition 的客户端 Fabric 模组，让多人游戏服务器列表更好用。
+一个适用于 Minecraft: Java Edition 的客户端 Fabric 模组，让多人游戏服务器列表更好用，还能在断线后重新连接，并在加入服务器后替你执行动作。
 
 ## 功能
 
@@ -166,6 +204,8 @@ The mod icon is rendered from `art/icon.svg`.
   - 原版最多同时 Ping 五个服务器，所以少数慢速或无法连接的服务器就会让其余服务器一直停留在“检测中…”状态。该模组最多同时 Ping 32 个服务器；空闲的 Ping 线程会在 30 秒后停止。
   - 以 IP 地址形式输入的服务器在 Ping 或加入时不再触发反向 DNS 查询，这种查询在某些网络上可能需要几秒钟。
   - 每个服务器会在在线人数旁边显示以毫秒为单位的延迟，颜色与信号格一致。
+- **重新连接**：连接断开后，可以用“重新连接”按钮回到同一个服务器。自动重连默认关闭；开启后，它会在倒计时结束后重试，但只在断开原因包含你设置的关键词（例如“timed out”或“重启”）时才会触发（详见[断线重连与进服动作](#断线重连与进服动作)）。
+- **进服动作**：可以为服务器设置加入后自动执行的动作：发送命令或聊天、使用快捷栏物品，或点击菜单格子。
 - **在添加/编辑服务器界面上为其他模组留出空间**：“添加服务器”和“编辑服务器信息”界面底部的“完成”和“取消”按钮会并排放置，从而在它们上方为更多选项留出空间。其他模组可以通过该模组的 API 在这里添加自己的按钮，该模组也会排列其他模组手动放在这里的按钮，让它们不再重叠。
 
 ## 安装
@@ -206,7 +246,7 @@ The mod icon is rendered from `art/icon.svg`.
 
 OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig 时，模式按钮会显示自定义，并使用自定义设置。安装 OneConfig 后，除非你已经选择了其他模式，否则会使用 OneConfig 模式。
 
-在自定义模式下，每个改变原版行为的功能都可以关闭，它们默认全部开启。每次修改设置时，设置都会立即保存到 `config/serverlist.json`。
+在自定义模式下，每个改变原版行为的功能都可以关闭。除自动重连外，它们默认全部开启。每次修改设置时，设置都会立即保存到 `config/serverlist.json`。
 
 | 设置 | `serverlist.json` 中的键 |
 | --- | --- |
@@ -216,11 +256,46 @@ OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig �
 | 暂停菜单按钮 | `pauseMenuButton` |
 | 更快的 Ping | `fasterServerPings` |
 | IP 地址跳过反向 DNS | `skipReverseDnsForIpAddresses` |
+| 重新连接按钮 | `reconnectButton` |
+| 自动重连（默认关闭） | `autoReconnect` |
+| 重连间隔（10 秒，可设为 5 到 300 秒） | `reconnectDelaySeconds` |
+| 重连次数（20 次，可设为 1 到 100 次） | `reconnectMaxAttempts` |
+| 重连关键词 | `reconnectKeywords` |
+| 进服动作 | `joinActions` |
+
+### 断线重连与进服动作
+
+有些服务器不允许自动重连或自动操作。在服务器上使用这些功能之前，请先了解它的规则。
+
+**何时会自动重连**：必须同时满足以下条件：
+
+- 自动重连已开启，可以在设置中为所有服务器开启，也可以只为这个服务器开启。
+- 断开原因包含任意一个重连关键词。匹配时不区分大小写；无论游戏使用哪种语言，原版自己的提示都可以用英文关键词匹配。默认的关键词包括超时、连接中断和服务器重启，不包括被踢出或封禁。
+- 重连次数还没有用完。在服务器中停留一分钟后会重新计数。
+
+断开连接的界面会显示倒计时。按下按钮可以立即重新连接，也可以停止自动重连。自己主动离开服务器时不会重连。
+
+**单个服务器的设置**：选中服务器，依次按下**编辑**和**自动重连与进服动作…**：
+
+- **自动重连**可以跟随模组的设置，也可以让这个服务器始终开启或始终关闭。
+- **执行进服动作**决定是每次进服都执行动作，还是只在模组自动重连后执行。
+- **动作**从上到下依次执行。每个动作会先等到可以执行，再等待它自己的延迟时间：
+
+| 动作 | 作用 | 等待条件 |
+| --- | --- | --- |
+| 发送命令或聊天 | 发送文字。以 `/` 开头的文字会作为命令发送。 | 世界已显示。 |
+| 使用快捷栏物品 | 切换到快捷栏的第 1 到 9 格，并使用一次其中的物品。 | 格子中有物品，且没有打开菜单。 |
+| 点击菜单格子 | 左键点击已打开菜单中的格子。格子从左上角开始逐行编号，第一个为 1。 | 服务器打开了菜单，且格子中有物品。 |
+
+如果某个动作在十秒内无法执行，它和之后的动作都会被跳过，并在聊天栏显示一条只有你能看到的提示。每次连接只执行一次动作：在同一个服务器网络中被转移到另一个服务器时，不会重新执行。
+
+这些设置与服务器一起保存在原版的 `servers.dat` 中。**命令和聊天内容以明文保存。**如果你填写了密码（例如在 `/login` 命令中），请不要把这个文件发给别人。模组不会把这些文字写入游戏日志。
 
 ## 兼容性
 
 - **Essential** 自带服务器列表的拖放功能，但从编辑、删除、添加服务器或直接连接界面返回后，它就会失效。在 Essential 的拖放功能正常工作时，由它处理拖动；一旦它失效，就由该模组接管。Essential 在“编辑服务器信息”界面上的“Show to Friends”按钮会像其他模组的按钮一样放在共用区域中。
 - **Server Pinger Fixer**、**FastServerPings** 和 **Fast IP Ping** 与 Ping 相关的功能有重叠。如果你使用了其中之一，可以关闭对应的设置。
+- **AutoReconnect Reforged** 等重连模组与断线重连和进服动作的功能有重叠。请只使用其中一个：在这里关闭重新连接按钮、自动重连和进服动作，或者移除另一个模组。
 
 ## 面向模组开发者
 
@@ -257,6 +332,7 @@ public final class MyServerInfoExtension implements ServerInfoScreenExtension {
 - `addRow(widget)` 添加一个全宽的行；`addRow(left, right)` 添加一个包含两个半宽组件的行。各行按提供它们的模组的 ID 排序。
 - `serverData()` 是正在编辑的服务器。在“编辑服务器信息”界面上，它是原版的工作副本：玩家按下“完成”时原版会保存它，按下“取消”时则会丢弃它。
 - `onSave` 操作会在玩家按下“完成”时、服务器列表保存之前运行。
+- 组件可以打开另一个界面再返回，玩家已输入的名称和地址会保留。
 
 API 位于 `com.urntt.serverlist.api`，遵循该模组的语义化版本。serverlist 只在 GitHub Releases 上发布，因此请下载 jar 并针对它进行编译，例如使用 `compileOnly files("libs/serverlist-<version>.jar")`。
 
@@ -274,7 +350,7 @@ API 位于 `com.urntt.serverlist.api`，遵循该模组的语义化版本。serv
 
 生成的 jar 文件位于 `build/libs/`。
 
-运行客户端游戏测试。测试会启动 Minecraft 和一个本地专用服务器，检查每项功能：拖动（包括从其他界面返回之后）、按键绑定及其重新绑定、搜索及其排序锁定、暂停菜单按钮、在游戏中切换服务器、Ping 相关的改动、添加/编辑服务器界面的区域及其 API，以及设置和配置模式：
+运行客户端游戏测试。测试会启动 Minecraft 和一个本地专用服务器，检查每项功能：拖动（包括从其他界面返回之后）、按键绑定及其重新绑定、搜索及其排序锁定、暂停菜单按钮、在游戏中切换服务器、Ping 相关的改动、添加/编辑服务器界面的区域及其 API、断线重连、进服动作，以及设置和配置模式：
 
 ```bash
 ./gradlew runClientGameTest

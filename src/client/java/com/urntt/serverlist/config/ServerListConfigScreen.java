@@ -4,7 +4,12 @@ import com.urntt.serverlist.ServerListClient;
 import com.urntt.serverlist.compat.OneConfigBridge;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -56,6 +61,23 @@ public final class ServerListConfigScreen extends OptionsSubScreen {
 		this.list.addHeader(Component.translatable(SettingKeys.SECTION_PINGS));
 		this.list.addBig(toggle(SettingKeys.FASTER_SERVER_PINGS, shown.fasterServerPings(), editable, this.config::setFasterServerPings));
 		this.list.addBig(toggle(SettingKeys.SKIP_REVERSE_DNS, shown.skipReverseDnsForIpAddresses(), editable, this.config::setSkipReverseDnsForIpAddresses));
+
+		this.list.addHeader(Component.translatable(SettingKeys.SECTION_RECONNECT));
+		this.list.addBig(toggle(SettingKeys.RECONNECT_BUTTON, shown.reconnectButton(), editable, this.config::setReconnectButton));
+		this.list.addBig(toggle(SettingKeys.AUTO_RECONNECT, shown.autoReconnect(), editable, this.config::setAutoReconnect));
+		this.list.addBig(this.slider(SettingKeys.RECONNECT_DELAY, ReconnectRules.MIN_DELAY_SECONDS, ReconnectRules.MAX_DELAY_SECONDS,
+				seconds -> Component.translatable(SettingKeys.SECONDS, seconds), shown.reconnectDelaySeconds(), editable, this.config::setReconnectDelaySeconds));
+		this.list.addBig(this.slider(SettingKeys.RECONNECT_MAX_ATTEMPTS, ReconnectRules.MIN_MAX_ATTEMPTS, ReconnectRules.MAX_MAX_ATTEMPTS,
+				attempts -> Component.literal(Integer.toString(attempts)), shown.reconnectMaxAttempts(), editable, this.config::setReconnectMaxAttempts));
+		Button keywords = Button.builder(Component.translatable(SettingKeys.RECONNECT_KEYWORDS),
+						button -> this.minecraft.gui.setScreen(new ReconnectKeywordsScreen(this, this.config)))
+				.tooltip(Tooltip.create(Component.translatable(SettingKeys.RECONNECT_KEYWORDS + SettingKeys.TOOLTIP)))
+				.build();
+		keywords.active = editable;
+		this.list.addBig(keywords);
+
+		this.list.addHeader(Component.translatable(SettingKeys.SECTION_JOIN_ACTIONS));
+		this.list.addBig(toggle(SettingKeys.JOIN_ACTIONS, shown.joinActions(), editable, this.config::setJoinActions));
 	}
 
 	private CycleButton<ConfigMode> createModeButton(final ConfigMode mode) {
@@ -83,5 +105,20 @@ public final class ServerListConfigScreen extends OptionsSubScreen {
 				.create(Component.translatable(key), (cycleButton, newValue) -> setter.accept(newValue));
 		button.active = editable;
 		return button;
+	}
+
+	/** A slider with the caption and tooltip of {@link #toggle}. */
+	private AbstractWidget slider(
+			final String key, final int min, final int max, final IntFunction<Component> label, final int value, final boolean editable,
+			final IntConsumer setter) {
+		AbstractWidget slider = new OptionInstance<>(
+				key,
+				OptionInstance.cachedConstantTooltip(Component.translatable(key + SettingKeys.TOOLTIP)),
+				(caption, shown) -> Options.genericValueLabel(caption, label.apply(shown)),
+				new OptionInstance.IntRange(min, max),
+				value,
+				setter::accept).createButton(this.options);
+		slider.active = editable;
+		return slider;
 	}
 }
