@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0+26.4.1] - 2026-12-31
+
 ### Added
 
 - A Reconnect button on the screen that shows why the connection to a server was lost.
