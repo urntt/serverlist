@@ -6,6 +6,8 @@ English | [中文](#中文)
 
 A client-side Fabric mod for Minecraft: Java Edition that makes the multiplayer server list more usable, reconnects after a lost connection, and can act for you after joining a server.
 
+There's also a [Forge version of this mod](https://github.com/urntt/serverlist-forge) for Minecraft: Java Edition 1.8.9.
+
 ## Features
 
 - **Drag to reorder.** Drag a saved server up or down in the server list. The new order is saved right away.
@@ -193,6 +195,8 @@ The mod icon is rendered from `art/icon.svg`.
 [English](#english) | 中文
 
 一个适用于 Minecraft: Java Edition 的客户端 Fabric 模组，让多人游戏服务器列表更好用，还能在断线后重新连接，并在加入服务器后替你执行动作。
+
+该模组也有适用于 Minecraft: Java Edition 1.8.9 的 [Forge 版本](https://github.com/urntt/serverlist-forge)。
 
 ## 功能
 
