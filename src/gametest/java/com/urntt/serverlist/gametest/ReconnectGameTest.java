@@ -21,6 +21,10 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -47,6 +51,7 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 	private static final int DELAY_TICKS = ReconnectRules.MIN_DELAY_SECONDS * SharedConstants.TICKS_PER_SECOND;
 	/** Longer than the countdown, to see that nothing happens. */
 	private static final int NOTHING_HAPPENS_TICKS = DELAY_TICKS + 20;
+	private static final int ACCEPT_TIMEOUT_MILLIS = 10_000;
 
 	@Override
 	public void runTest(final ClientGameTestContext context) {
@@ -62,6 +67,12 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 			testSwitches(context);
 		}
 		testGivesUp(context);
+		TestSupport.resetConfig();
+		try {
+			testClosedByServer(context);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 		TestSupport.resetConfig();
 		context.setScreen(TitleScreen::new);
 	}
@@ -241,6 +252,28 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 		clickReconnect(context);
 		waitForNewDisconnectedScreen(context, third);
 		assertCountdown(context, 1, 2);
+	}
+
+	/** A server that crashes closes the connection without a reason, which vanilla shows as "Disconnected". */
+	private static void testClosedByServer(final ClientGameTestContext context) throws IOException {
+		ServerListClient.config().setAutoReconnect(true);
+		try (ServerSocket silent = new ServerSocket(0)) {
+			silent.setSoTimeout(ACCEPT_TIMEOUT_MILLIS);
+			TestSupport.connect(context, new ServerData("Silent", "127.0.0.1:" + silent.getLocalPort(), ServerData.Type.OTHER));
+			closeWithoutReason(context, silent);
+			context.waitForScreen(DisconnectedScreen.class);
+			context.waitTick();
+			assertTrue(TestSupport.hasWidget(context, Component.translatable("disconnect.endOfStream")), "the screen does not show why the connection ended");
+			assertCountdown(context, 1, ReconnectRules.DEFAULT_MAX_ATTEMPTS);
+		}
+	}
+
+	private static void closeWithoutReason(final ClientGameTestContext context, final ServerSocket server) throws IOException {
+		try (Socket connection = server.accept()) {
+			context.waitTicks(10);
+			// With unread data left, closing would reset the connection instead of ending it.
+			connection.getInputStream().skipNBytes(connection.getInputStream().available());
+		}
 	}
 
 	private static void waitForNewDisconnectedScreen(final ClientGameTestContext context, final Screen previous) {

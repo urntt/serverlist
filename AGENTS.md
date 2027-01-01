@@ -88,7 +88,7 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 - Mixins: prefer the MixinExtras injectors bundled with Fabric Loader (for example `@ModifyExpressionValue` and `@WrapOperation`) over `@Redirect` and `@Overwrite`, to stay compatible with other mods and keep porting work small. Prefix mixin handler methods and added members with `serverlist$`.
 - Since 26.x, `Screen.init(int, int)` runs `init()` only the first time a screen instance is shown and only `repositionElements()` afterwards. Never tie per-screen state to `init()` alone; attach it in Fabric's `ScreenEvents.AFTER_INIT`, which fires on every show and resize.
 - `ServerSession` is the single place that knows the current server connection, whether automatic reconnecting started it, and how long the player has been online. Fabric's client `JOIN` event also fires when a proxy moves the player to another server, so anything that must happen once per connection is tied to the session.
-- Vanilla closes a connection before it stores the disconnect reason, so the main thread sometimes shows a generic "Disconnected" instead. `ConnectionMixin` stores the reason first, because automatic reconnecting depends on it.
+- Vanilla closes a connection before it stores the disconnect reason, so the main thread sometimes shows a generic "Disconnected" instead. `ConnectionMixin` stores the reason first, because automatic reconnecting depends on it. It also names the reason when the server closes the connection without one, which vanilla loses.
 - Vanilla copies servers field by field in several places (`copyNameIconFrom`, `copyFrom`, and `JoinMultiplayerScreen.editServerCallback`). Check all of them for the per-server settings when porting.
 
 ### Testing
