@@ -37,10 +37,10 @@ public interface ServerListSettings {
 	/** Whether servers without a setting of their own are reconnected to automatically. */
 	boolean autoReconnect();
 
-	/** How long to wait before each automatic attempt. */
-	int reconnectDelaySeconds();
+	/** How long to wait before each automatic attempt; 0 reconnects at once. */
+	double reconnectDelaySeconds();
 
-	/** How many automatic attempts in a row to make before giving up. */
+	/** How many automatic attempts in a row to make before giving up: 0 makes none, a negative number never gives up. */
 	int reconnectMaxAttempts();
 
 	/** Automatic reconnecting only happens when the disconnect reason contains one of these. */

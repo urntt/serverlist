@@ -179,12 +179,12 @@ public final class ServerListConfig implements ServerListSettings {
 	}
 
 	@Override
-	public int reconnectDelaySeconds() {
+	public double reconnectDelaySeconds() {
 		return this.settings.reconnectDelaySeconds;
 	}
 
-	public void setReconnectDelaySeconds(final int value) {
-		this.settings.reconnectDelaySeconds = ReconnectRules.clampDelaySeconds(value);
+	public void setReconnectDelaySeconds(final double value) {
+		this.settings.reconnectDelaySeconds = ReconnectRules.validDelaySeconds(value);
 		this.save();
 	}
 
@@ -194,7 +194,7 @@ public final class ServerListConfig implements ServerListSettings {
 	}
 
 	public void setReconnectMaxAttempts(final int value) {
-		this.settings.reconnectMaxAttempts = ReconnectRules.clampMaxAttempts(value);
+		this.settings.reconnectMaxAttempts = value;
 		this.save();
 	}
 
@@ -240,18 +240,17 @@ public final class ServerListConfig implements ServerListSettings {
 		private boolean skipReverseDnsForIpAddresses = SettingValues.DEFAULTS.skipReverseDnsForIpAddresses();
 		private boolean reconnectButton = SettingValues.DEFAULTS.reconnectButton();
 		private boolean autoReconnect = SettingValues.DEFAULTS.autoReconnect();
-		private int reconnectDelaySeconds = SettingValues.DEFAULTS.reconnectDelaySeconds();
+		private double reconnectDelaySeconds = SettingValues.DEFAULTS.reconnectDelaySeconds();
 		private int reconnectMaxAttempts = SettingValues.DEFAULTS.reconnectMaxAttempts();
 		private List<String> reconnectKeywords = SettingValues.DEFAULTS.reconnectKeywords();
 		private boolean joinActions = SettingValues.DEFAULTS.joinActions();
 
-		/** Repairs values that a hand-edited file left empty, misspelled or out of range. */
+		/** Repairs values that a hand-edited file left empty, misspelled or impossible. */
 		private Settings normalized() {
 			if (this.mode == null) {
 				this.mode = DEFAULT_MODE;
 			}
-			this.reconnectDelaySeconds = ReconnectRules.clampDelaySeconds(this.reconnectDelaySeconds);
-			this.reconnectMaxAttempts = ReconnectRules.clampMaxAttempts(this.reconnectMaxAttempts);
+			this.reconnectDelaySeconds = ReconnectRules.validDelaySeconds(this.reconnectDelaySeconds);
 			this.reconnectKeywords = this.reconnectKeywords == null
 					? SettingValues.DEFAULTS.reconnectKeywords()
 					: ReconnectRules.normalizeKeywords(this.reconnectKeywords);

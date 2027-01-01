@@ -1,14 +1,15 @@
 package com.urntt.serverlist.automation;
 
 import com.urntt.serverlist.ServerListClient;
-import com.urntt.serverlist.config.SettingKeys;
+import com.urntt.serverlist.config.NumberRules;
+import com.urntt.serverlist.config.Seconds;
+import com.urntt.serverlist.ui.NumberInput;
+import com.urntt.serverlist.ui.TextBoxes;
 import com.urntt.serverlist.ui.WidgetRowList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.OptionInstance;
-import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -42,13 +43,11 @@ public final class ServerAutomationScreen extends Screen {
 	private static final int GAP = 4;
 	private static final int LINE = Button.DEFAULT_HEIGHT;
 	private static final int SMALL_BUTTON_WIDTH = 20;
-	private static final int DELAY_WIDTH = 102;
 	private static final int TYPE_WIDTH = WidgetRowList.CONTENT_WIDTH - 3 * (SMALL_BUTTON_WIDTH + GAP);
-	private static final int VALUE_WIDTH = WidgetRowList.CONTENT_WIDTH - DELAY_WIDTH - GAP;
-	/** An action takes two lines of widgets, with a wider gap to the next action. */
-	private static final int ACTION_ROW_HEIGHT = 2 * LINE + 3 * GAP;
-	private static final int VALID_COLOR = EditBox.DEFAULT_TEXT_COLOR;
-	private static final int INVALID_COLOR = 0xFFFF5555;
+	/** Distance between the lines of an action. */
+	private static final int LINE_STEP = LINE + GAP / 2;
+	/** An action takes three lines of widgets, with a wider gap to the next action. */
+	private static final int ACTION_ROW_HEIGHT = 2 * LINE_STEP + LINE + 2 * GAP;
 
 	private final Screen lastScreen;
 	private final ServerData server;
@@ -168,34 +167,33 @@ public final class ServerAutomationScreen extends Screen {
 			this.rebuildRows(null);
 		});
 
-		EditBox value = new EditBox(this.font, VALUE_WIDTH, LINE, draft.type.hint());
+		EditBox value = new EditBox(this.font, WidgetRowList.CONTENT_WIDTH, LINE, draft.type.hint());
 		value.setMaxLength(JoinAction.MAX_TEXT_LENGTH);
 		value.setHint(draft.type.hint().copy().withStyle(EditBox.DEFAULT_HINT_STYLE));
 		value.setValue(draft.value());
 		value.setResponder(text -> {
 			draft.setValue(text);
-			value.setTextColor(draft.isValid() ? VALID_COLOR : INVALID_COLOR);
+			TextBoxes.showValid(value, draft.isValueValid());
 			this.updateDoneButton();
 		});
-		value.setTextColor(draft.isValid() ? VALID_COLOR : INVALID_COLOR);
+		TextBoxes.showValid(value, draft.isValueValid());
 
-		AbstractWidget delay = new OptionInstance<>(
-				AutomationKeys.DELAY,
-				OptionInstance.cachedConstantTooltip(Component.translatable(AutomationKeys.DELAY + AutomationKeys.TOOLTIP)),
-				(caption, seconds) -> Options.genericValueLabel(caption, Component.translatable(SettingKeys.SECONDS, seconds)),
-				new OptionInstance.IntRange(0, JoinAction.MAX_DELAY_SECONDS),
-				draft.delaySeconds,
-				seconds -> draft.delaySeconds = seconds).createButton(this.minecraft.options, 0, 0, DELAY_WIDTH);
+		NumberInput delay = new NumberInput(
+				this.font, WidgetRowList.CONTENT_WIDTH, NumberInput.WIDE_BOX,
+				Component.translatable(AutomationKeys.DELAY), Component.translatable(AutomationKeys.DELAY + AutomationKeys.TOOLTIP),
+				JoinAction.DELAY_SECONDS, Seconds::label, draft.delay, changed -> {
+					draft.delay = changed.text();
+					this.updateDoneButton();
+				});
 
 		int buttonStep = SMALL_BUTTON_WIDTH + GAP;
-		int secondLine = LINE + GAP / 2;
 		return new WidgetRowList.Row(ACTION_ROW_HEIGHT)
 				.add(type, 0, 0)
 				.add(up, TYPE_WIDTH + GAP, 0)
 				.add(down, TYPE_WIDTH + GAP + buttonStep, 0)
 				.add(remove, TYPE_WIDTH + GAP + 2 * buttonStep, 0)
-				.add(value, 0, secondLine)
-				.add(delay, VALUE_WIDTH + GAP, secondLine);
+				.add(value, 0, LINE_STEP)
+				.add(delay, 0, 2 * LINE_STEP);
 	}
 
 	/** A button that shows a symbol and explains itself in its tooltip and to the narrator. */
@@ -229,20 +227,21 @@ public final class ServerAutomationScreen extends Screen {
 	}
 
 	/**
-	 * An action being edited. The text and the slot are kept apart, so trying another type does not lose them.
+	 * An action being edited. The text and the slot are kept apart, so trying another type does not lose them. The delay
+	 * is kept as typed, because it need not be a valid number yet.
 	 */
 	private static final class ActionDraft {
 		private JoinAction.Type type = JoinAction.Type.SEND_TEXT;
 		private String text = "";
 		private String slot = "";
-		private int delaySeconds = 1;
+		private String delay = "1";
 
 		private ActionDraft() {
 		}
 
 		private ActionDraft(final JoinAction action) {
 			this.type = action.type();
-			this.delaySeconds = action.delaySeconds();
+			this.delay = NumberRules.format(action.delaySeconds());
 			this.setValue(action.value());
 		}
 
@@ -258,12 +257,16 @@ public final class ServerAutomationScreen extends Screen {
 			}
 		}
 
+		private boolean isValueValid() {
+			return this.type.accepts(this.value().strip());
+		}
+
 		private boolean isValid() {
 			return this.toAction().isValid();
 		}
 
 		private JoinAction toAction() {
-			return new JoinAction(this.type, this.value(), this.delaySeconds);
+			return new JoinAction(this.type, this.value(), JoinAction.DELAY_SECONDS.parse(this.delay).orElse(Double.NaN));
 		}
 	}
 }

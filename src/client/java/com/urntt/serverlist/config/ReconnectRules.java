@@ -3,20 +3,21 @@ package com.urntt.serverlist.config;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Defaults and limits of the automatic reconnecting settings, shared by the mod's own configuration and the
- * OneConfig integration. The numbers are compile-time constants so that OneConfig's option annotations can use them.
+ * OneConfig integration.
  */
 public final class ReconnectRules {
-	public static final int DEFAULT_DELAY_SECONDS = 10;
-	public static final int MIN_DELAY_SECONDS = 5;
-	public static final int MAX_DELAY_SECONDS = 300;
+	public static final double DEFAULT_DELAY_SECONDS = 10;
+	/** Zero reconnects at once. There is no upper limit. */
+	public static final NumberRules DELAY_SECONDS = new NumberRules(5, 300, false, false);
 
 	public static final int DEFAULT_MAX_ATTEMPTS = 20;
-	public static final int MIN_MAX_ATTEMPTS = 1;
-	public static final int MAX_MAX_ATTEMPTS = 100;
+	/** Zero never reconnects automatically, and a negative number never gives up. */
+	public static final NumberRules MAX_ATTEMPTS = new NumberRules(1, 100, true, true);
 
 	/**
 	 * Disconnect reasons that a reconnect can fix: timeouts, broken connections and server restarts. The English
@@ -42,12 +43,19 @@ public final class ReconnectRules {
 	private ReconnectRules() {
 	}
 
-	static int clampDelaySeconds(final int seconds) {
-		return Math.clamp(seconds, MIN_DELAY_SECONDS, MAX_DELAY_SECONDS);
+	/** Returns {@code seconds}, or the default if a file edited by hand holds a delay that is not possible. */
+	public static double validDelaySeconds(final double seconds) {
+		return DELAY_SECONDS.accepts(seconds) ? seconds : DEFAULT_DELAY_SECONDS;
 	}
 
-	static int clampMaxAttempts(final int attempts) {
-		return Math.clamp(attempts, MIN_MAX_ATTEMPTS, MAX_MAX_ATTEMPTS);
+	/** Whether a limit of {@code maxAttempts} allows an attempt with this number, counted from 1. */
+	public static boolean allowsAttempt(final int maxAttempts, final int attempt) {
+		return maxAttempts < 0 || attempt <= maxAttempts;
+	}
+
+	/** A limit of attempts, as shown to the player. */
+	public static Component maxAttemptsLabel(final int maxAttempts) {
+		return maxAttempts < 0 ? Component.translatable(SettingKeys.UNLIMITED) : Component.literal(Integer.toString(maxAttempts));
 	}
 
 	/** Trims the keywords and drops blank ones, which would match every reason, and duplicates. */

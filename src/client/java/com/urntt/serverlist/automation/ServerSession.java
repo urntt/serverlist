@@ -32,6 +32,7 @@ public final class ServerSession {
 	private final ServerData server;
 	private final int attempt;
 	private int onlineTicks;
+	private boolean automaticStopped;
 
 	private ServerSession(final ServerData server, final int attempt) {
 		this.server = server;
@@ -105,8 +106,22 @@ public final class ServerSession {
 		return this.attempt > 0;
 	}
 
+	/** The player does not want another automatic attempt to follow the one that is connecting. */
+	public void stopAutomatic() {
+		this.automaticStopped = true;
+	}
+
+	/** Whether the player stopped the current row of automatic attempts, which a stable session ends as well. */
+	public boolean automaticStopped() {
+		return this.automaticStopped && !this.stable();
+	}
+
 	/** The number, counted from 1, of the next automatic attempt in a row without a stable session in between. */
 	public int nextAttempt() {
-		return (this.onlineTicks >= STABLE_TICKS ? 0 : this.attempt) + 1;
+		return (this.stable() ? 0 : this.attempt) + 1;
+	}
+
+	private boolean stable() {
+		return this.onlineTicks >= STABLE_TICKS;
 	}
 }

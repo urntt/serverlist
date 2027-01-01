@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.polyfrost.oneconfig.api.config.v1.Config;
 import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
-import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Number;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
 import org.polyfrost.oneconfig.api.config.v1.annotations.TextList;
 
@@ -79,22 +79,22 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 			subcategory = SettingKeys.SECTION_RECONNECT)
 	public boolean autoReconnect = SettingValues.DEFAULTS.autoReconnect();
 
-	@Slider(
+	// Numbers instead of sliders, because OneConfig limits the text box next to a slider to the slider's range.
+	@Number(
 			title = SettingKeys.RECONNECT_DELAY,
 			description = SettingKeys.RECONNECT_DELAY + SettingKeys.TOOLTIP,
 			subcategory = SettingKeys.SECTION_RECONNECT,
-			min = ReconnectRules.MIN_DELAY_SECONDS,
-			max = ReconnectRules.MAX_DELAY_SECONDS,
-			step = 1.0F)
-	public float reconnectDelaySeconds = SettingValues.DEFAULTS.reconnectDelaySeconds();
+			min = 0.0F,
+			max = Float.MAX_VALUE)
+	public float reconnectDelaySeconds = (float) SettingValues.DEFAULTS.reconnectDelaySeconds();
 
-	@Slider(
+	/** A whole number, but a {@code float} like in earlier versions, so that saved values are kept. */
+	@Number(
 			title = SettingKeys.RECONNECT_MAX_ATTEMPTS,
 			description = SettingKeys.RECONNECT_MAX_ATTEMPTS + SettingKeys.TOOLTIP,
 			subcategory = SettingKeys.SECTION_RECONNECT,
-			min = ReconnectRules.MIN_MAX_ATTEMPTS,
-			max = ReconnectRules.MAX_MAX_ATTEMPTS,
-			step = 1.0F)
+			min = -1.0F,
+			max = Integer.MAX_VALUE)
 	public float reconnectMaxAttempts = SettingValues.DEFAULTS.reconnectMaxAttempts();
 
 	@TextList(
@@ -164,8 +164,9 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 	}
 
 	@Override
-	public int reconnectDelaySeconds() {
-		return Math.round(this.reconnectDelaySeconds);
+	public double reconnectDelaySeconds() {
+		// Through the text, because a direct conversion would show 0.1 as 0.10000000149011612.
+		return ReconnectRules.validDelaySeconds(Double.parseDouble(Float.toString(this.reconnectDelaySeconds)));
 	}
 
 	@Override

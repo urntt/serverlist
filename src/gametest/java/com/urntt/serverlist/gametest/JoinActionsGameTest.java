@@ -135,7 +135,7 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 		ServerAutomation automation = new ServerAutomation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT, List.of(
 				new JoinAction(JoinAction.Type.SEND_TEXT, " /login secret ", 3),
 				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "9", 0),
-				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "54", 60)));
+				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "54", 1234.05)));
 		assertEquals("/login secret", automation.actions().getFirst().value(), "text of an action without the spaces around it");
 		assertTrue(!automation.toString().contains("secret"), "the text of an action can reach the log");
 
@@ -155,7 +155,16 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 			entry.copyNameIconFrom(data);
 			assertEquals(automation, ServerAutomation.of(entry), "settings after copyNameIconFrom");
 
-			tag.getCompoundOrEmpty(ServerListClient.MOD_ID).putString("trigger", "sometimes");
+			// Versions before 1.3.0 stored whole numbers.
+			CompoundTag stored = tag.getCompoundOrEmpty(ServerListClient.MOD_ID);
+			CompoundTag firstAction = stored.getListOrEmpty("actions").getCompoundOrEmpty(0);
+			firstAction.putInt("delay", 7);
+			assertEquals(7.0, ServerAutomation.of(ServerData.read(tag)).actions().getFirst().delaySeconds(), "delay saved by an older version");
+			firstAction.putDouble("delay", -1);
+			assertEquals(ServerAutomation.DEFAULT, ServerAutomation.of(ServerData.read(tag)), "settings with a negative delay");
+			firstAction.putInt("delay", 0);
+
+			stored.putString("trigger", "sometimes");
 			ServerData damaged = ServerData.read(tag);
 			assertEquals(ServerAutomation.DEFAULT, ServerAutomation.of(damaged), "damaged settings");
 			assertEquals("Stored", damaged.name, "name of a server with damaged settings");
@@ -200,6 +209,12 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 		clickButton(context, ServerAutomationScreen.ADD);
 		setType(context, 1, JoinAction.Type.USE_HOTBAR_ITEM);
 		typeInto(context, 1, "2");
+		assertEquals("Wait: 0.5 s", TestSupport.typeNumber(context, 0, "0.5"), "label for a delay with decimals");
+		TestSupport.typeNumber(context, 1, "-1");
+		assertTrue(!doneActive(context), "a negative delay can be saved");
+		TestSupport.screenshot(context, "server_automation_invalid_delay");
+		assertEquals("Wait: 90 s", TestSupport.typeNumber(context, 1, "90"), "label for a delay above the slider's range");
+		assertTrue(doneActive(context), "a delay above the slider's range cannot be saved");
 		// Move the first action down, which puts the slot first.
 		clickWidget(context, widget -> widget.getMessage().getString().equals("▼"));
 		context.waitTick();
@@ -209,8 +224,8 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 		context.clickScreenButton("gui.done");
 		context.waitForScreen(JoinMultiplayerScreen.class);
 		ServerAutomation expected = new ServerAutomation(ReconnectOverride.FOLLOW, JoinTrigger.EVERY_JOIN, List.of(
-				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "2", 1),
-				new JoinAction(JoinAction.Type.SEND_TEXT, CHAT, 1)));
+				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "2", 90),
+				new JoinAction(JoinAction.Type.SEND_TEXT, CHAT, 0.5)));
 		assertEquals(expected, saved(context, "Renamed"), "settings after saving and renaming the server");
 
 		TestSupport.dragServer(context, list, "Renamed", "Other");
@@ -352,7 +367,8 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 	/** Types into the text field of the action with this index. */
 	private static void typeInto(final ClientGameTestContext context, final int index, final String text) {
 		EditBox field = context.computeOnClient(client -> TestSupport.widgets(client).stream()
-				.filter(EditBox.class::isInstance).map(EditBox.class::cast).toList().get(index));
+				// The text boxes of the numbers are of a class of their own.
+				.filter(widget -> widget.getClass() == EditBox.class).map(EditBox.class::cast).toList().get(index));
 		clickWidget(context, widget -> widget == field);
 		context.getInput().typeChars(text);
 		context.waitTick();

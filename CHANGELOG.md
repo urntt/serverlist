@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A text box next to every slider, for the delay and the number of attempts of automatic reconnecting and for the wait of a join action. It also takes numbers outside of the slider's range, and decimals for seconds. A delay of 0 reconnects at once, 0 attempts never reconnect automatically, and a negative number of attempts never gives up. In OneConfig, the two reconnect numbers are text boxes instead of sliders.
+- Escape stops automatic reconnecting, on the disconnected screen and while an attempt is connecting.
+
+### Changed
+
+- On the Auto-Reconnect & Join Actions screen, the wait of an action has a line of its own.
+
 ### Fixed
 
 - Automatic reconnecting also works when the server closes the connection without a reason, for example because it crashed. The screen now shows "End of stream" instead of "Disconnected", which matches a default keyword.

@@ -14,6 +14,7 @@ import com.urntt.serverlist.automation.ServerAutomationScreen;
 import com.urntt.serverlist.automation.ServerSession;
 import com.urntt.serverlist.compat.OneConfigBridge;
 import com.urntt.serverlist.config.ConfigMode;
+import com.urntt.serverlist.config.NumberRules;
 import com.urntt.serverlist.config.ReconnectKeywordsScreen;
 import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.config.ServerListConfig;
@@ -22,7 +23,10 @@ import com.urntt.serverlist.config.SettingKeys;
 import com.urntt.serverlist.config.SettingValues;
 import com.urntt.serverlist.multiplayer.ServerListScreenExt;
 import com.urntt.serverlist.reconnect.ReconnectKeywords;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +34,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -55,6 +60,9 @@ public final class ConfigGameTest implements FabricClientGameTest {
 
 	/** Mouse wheel steps to the end of the mod's OneConfig page, or past it. */
 	private static final int ONECONFIG_SCROLL_STEPS = 10;
+	/** The number settings of the configuration screen, from top to bottom. */
+	private static final int DELAY = 0;
+	private static final int ATTEMPTS = 1;
 	/** The label of the buttons that remove a row. */
 	private static final String REMOVE_SYMBOL = "✕";
 
@@ -77,6 +85,8 @@ public final class ConfigGameTest implements FabricClientGameTest {
 		assertTrue(!reloaded.showPingMs() && !reloaded.skipReverseDnsForIpAddresses(), "changed settings were not saved");
 		assertTrue(reloaded.dragToReorder() && reloaded.fasterServerPings(), "unchanged settings were not kept");
 		testReconnectSettings(config);
+		TestSupport.resetConfig();
+		testNumberInputs(context, config);
 		TestSupport.resetConfig();
 
 		testKeywordEditor(context, config);
@@ -143,6 +153,7 @@ public final class ConfigGameTest implements FabricClientGameTest {
 	private static void testOneConfigMode(final ClientGameTestContext context) {
 		assertTrue(ServerListClient.settings().showPingMs(), "OneConfig mode applies the custom settings instead of OneConfig's");
 		assertEquals(SettingValues.DEFAULTS, SettingValues.copyOf(ServerListClient.settings()), "OneConfig's defaults");
+		testOneConfigNumbers(context);
 
 		Component openLabel = Component.translatable(SettingKeys.OPEN_ONECONFIG);
 		TestSupport.clickWidget(context, widget -> widget instanceof Button && widget.getMessage().equals(openLabel));
@@ -163,18 +174,129 @@ public final class ConfigGameTest implements FabricClientGameTest {
 		openConfigScreen(context);
 	}
 
-	/** Numbers outside their range and useless keywords never reach the settings or the file. */
+	/** Numbers outside of the sliders' range also work when they come from OneConfig. */
+	private static void testOneConfigNumbers(final ClientGameTestContext context) {
+		setInOneConfig(context, "reconnectDelaySeconds", 0.1F);
+		setInOneConfig(context, "reconnectMaxAttempts", -1.0F);
+		assertEquals(0.1, ServerListClient.settings().reconnectDelaySeconds(), "delay from OneConfig");
+		assertEquals(-1, ServerListClient.settings().reconnectMaxAttempts(), "attempts from OneConfig");
+		openConfigScreen(context);
+		assertEquals("Delay: 0.1 s", context.computeOnClient(client -> TestSupport.slider(client, DELAY).getMessage().getString()), "delay shown in OneConfig mode");
+		assertEquals("Attempts: Unlimited", context.computeOnClient(client -> TestSupport.slider(client, ATTEMPTS).getMessage().getString()),
+				"attempts shown in OneConfig mode");
+		assertTrue(context.computeOnClient(client -> TestSupport.numberInputs(client).stream()
+				.allMatch(input -> input.children().stream().noneMatch(widget -> widget.active))), "the numbers are not greyed out in OneConfig mode");
+		setInOneConfig(context, "reconnectDelaySeconds", (float) SettingValues.DEFAULTS.reconnectDelaySeconds());
+		setInOneConfig(context, "reconnectMaxAttempts", (float) SettingValues.DEFAULTS.reconnectMaxAttempts());
+		openConfigScreen(context);
+	}
+
+	/** Sets an option of the mod's OneConfig page. The tests are compiled without OneConfig. */
+	private static void setInOneConfig(final ClientGameTestContext context, final String option, final Object value) {
+		context.runOnClient(client -> {
+			try {
+				Object tree = invoke(OneConfigBridge.settings().orElseThrow(), "getTree");
+				Object property = tree.getClass().getMethod("getProp", String.class).invoke(tree, option);
+				property.getClass().getMethod("setAs", Object.class).invoke(property, value);
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError("Could not set " + option + " in OneConfig", e);
+			}
+		});
+	}
+
+	private static Object invoke(final Object target, final String method) throws ReflectiveOperationException {
+		return target.getClass().getMethod(method).invoke(target);
+	}
+
+	/** Unusual numbers are saved as they are, and useless keywords never reach the settings or the file. */
 	private static void testReconnectSettings(final ServerListConfig config) {
 		config.setAutoReconnect(true);
-		config.setReconnectDelaySeconds(ReconnectRules.MAX_DELAY_SECONDS + 1);
-		config.setReconnectMaxAttempts(0);
+		config.setReconnectDelaySeconds(0.25);
+		config.setReconnectMaxAttempts(-1);
 		config.setReconnectKeywords(List.of(" first ", "", "second", "first"));
 		for (ServerListConfig saved : List.of(config, ServerListConfig.load(ServerListConfig.defaultPath()))) {
 			assertTrue(saved.autoReconnect(), "automatic reconnecting was not saved");
-			assertEquals(ReconnectRules.MAX_DELAY_SECONDS, saved.reconnectDelaySeconds(), "delay above the maximum");
-			assertEquals(ReconnectRules.MIN_MAX_ATTEMPTS, saved.reconnectMaxAttempts(), "attempts below the minimum");
+			assertEquals(0.25, saved.reconnectDelaySeconds(), "delay below the slider's range");
+			assertEquals(-1, saved.reconnectMaxAttempts(), "unlimited attempts");
 			assertEquals(List.of("first", "second"), saved.reconnectKeywords(), "keywords with spaces, blanks and duplicates");
 		}
+
+		// Whole numbers, as versions before 1.3.0 wrote them, and a delay that only an edited file can hold.
+		ServerListConfig older = loadText("{\"reconnectDelaySeconds\": 30, \"reconnectMaxAttempts\": 7}");
+		assertEquals(30.0, older.reconnectDelaySeconds(), "delay saved by an older version");
+		assertEquals(7, older.reconnectMaxAttempts(), "attempts saved by an older version");
+		assertEquals(ReconnectRules.DEFAULT_DELAY_SECONDS, loadText("{\"reconnectDelaySeconds\": -3}").reconnectDelaySeconds(), "negative delay in the file");
+	}
+
+	/** Loads a configuration file with this text. */
+	private static ServerListConfig loadText(final String json) {
+		try {
+			Path file = Files.createTempFile("serverlist-gametest", ".json");
+			try {
+				Files.writeString(file, json);
+				return ServerListConfig.load(file);
+			} finally {
+				Files.delete(file);
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/**
+	 * Typed numbers are saved even outside of the slider's range. Invalid text leaves the number from before typing, not
+	 * what was left in the box on the way there.
+	 */
+	private static void testNumberInputs(final ClientGameTestContext context, final ServerListConfig config) {
+		openConfigScreen(context);
+		assertTyped(context, config, DELAY, "0.25", "Delay: 0.25 s", 0.25);
+		assertTyped(context, config, DELAY, "0", "Delay: 0 s", 0);
+		assertTyped(context, config, DELAY, "1000000", "Delay: 1000000 s", 1_000_000);
+		TestSupport.screenshot(context, "config_number_above_slider");
+		for (String invalid : List.of("-1", "", "ten", "1e3", "NaN", ".")) {
+			assertTyped(context, config, DELAY, invalid, "Delay: 1000000 s", 1_000_000);
+		}
+		TestSupport.screenshot(context, "config_number_invalid");
+		assertTyped(context, config, DELAY, "12.5", "Delay: 12.5 s", 12.5);
+
+		assertTyped(context, config, ATTEMPTS, "0", "Attempts: 0", 0);
+		assertTyped(context, config, ATTEMPTS, "-1", "Attempts: Unlimited", -1);
+		assertTyped(context, config, ATTEMPTS, "2147483647", "Attempts: 2147483647", Integer.MAX_VALUE);
+		for (String invalid : List.of("2147483648", "1.5", "")) {
+			assertTyped(context, config, ATTEMPTS, invalid, "Attempts: 2147483647", Integer.MAX_VALUE);
+		}
+
+		// The slider keeps to whole numbers in its range, from a click in the middle, a drag past its end, and the arrow keys.
+		AbstractSliderButton delay = context.computeOnClient(client -> TestSupport.slider(client, DELAY));
+		TestSupport.clickWidget(context, widget -> widget == delay);
+		double middle = config.reconnectDelaySeconds();
+		assertTrue(middle == Math.rint(middle) && Math.abs(middle - 152) < 3, "the middle of the slider set a delay of " + middle);
+		assertEquals(NumberRules.format(middle), boxText(context, DELAY), "text after clicking the slider");
+		double[] center = TestSupport.widgetCenter(context, widget -> widget == delay);
+		TestSupport.moveCursor(context, center[0], center[1]);
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTick();
+		TestSupport.moveCursor(context, center[0] + delay.getWidth(), center[1]);
+		context.waitTicks(2);
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTick();
+		assertEquals((double) ReconnectRules.DELAY_SECONDS.sliderMax(), config.reconnectDelaySeconds(), "delay at the end of the slider");
+		context.getInput().pressKey(InputConstants.KEY_LEFT);
+		context.waitTick();
+		assertEquals(ReconnectRules.DELAY_SECONDS.sliderMax() - 1.0, config.reconnectDelaySeconds(), "delay after the left arrow key");
+		context.setScreen(TitleScreen::new);
+	}
+
+	private static void assertTyped(
+			final ClientGameTestContext context, final ServerListConfig config, final int input, final String text, final String label, final double saved) {
+		assertEquals(label, TestSupport.typeNumber(context, input, text), "slider label for '" + text + "'");
+		for (ServerListConfig read : List.of(config, ServerListConfig.load(ServerListConfig.defaultPath()))) {
+			assertEquals(saved, input == DELAY ? read.reconnectDelaySeconds() : read.reconnectMaxAttempts(), "saved number for '" + text + "'");
+		}
+	}
+
+	private static String boxText(final ClientGameTestContext context, final int input) {
+		return context.computeOnClient(client -> ((EditBox) TestSupport.numberInputs(client).get(input).children().getLast()).getValue());
 	}
 
 	/** Done saves the edited keywords, Cancel does not, and the defaults can be restored. */
@@ -284,7 +406,7 @@ public final class ConfigGameTest implements FabricClientGameTest {
 		ServerData server = new ServerData("Local", "127.0.0.1", ServerData.Type.OTHER);
 		new ServerAutomation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT, List.of(
 				new JoinAction(JoinAction.Type.SEND_TEXT, "/server survival", 2),
-				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "1", 1),
+				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "1", 0.5),
 				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "14", 0))).applyTo(server);
 		context.setScreen(() -> new ServerAutomationScreen(new TitleScreen(), server));
 		context.waitTicks(2);

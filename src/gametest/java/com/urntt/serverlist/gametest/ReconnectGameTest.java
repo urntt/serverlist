@@ -6,6 +6,7 @@ import static com.urntt.serverlist.gametest.TestSupport.assertTrue;
 import static com.urntt.serverlist.gametest.TestSupport.clickButton;
 import static com.urntt.serverlist.gametest.TestSupport.kick;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.urntt.serverlist.ServerListClient;
 import com.urntt.serverlist.automation.JoinTrigger;
 import com.urntt.serverlist.automation.ReconnectOverride;
@@ -31,6 +32,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -48,7 +50,7 @@ import net.minecraft.network.protocol.PacketFlow;
 public final class ReconnectGameTest implements FabricClientGameTest {
 	private static final String RESTART = "Server is RESTARTING";
 	private static final String BAN = "You are banned from this server";
-	private static final int DELAY_TICKS = ReconnectRules.MIN_DELAY_SECONDS * SharedConstants.TICKS_PER_SECOND;
+	private static final int DELAY_TICKS = TestSupport.RECONNECT_DELAY_SECONDS * SharedConstants.TICKS_PER_SECOND;
 	/** Longer than the countdown, to see that nothing happens. */
 	private static final int NOTHING_HAPPENS_TICKS = DELAY_TICKS + 20;
 	private static final int ACCEPT_TIMEOUT_MILLIS = 10_000;
@@ -64,12 +66,15 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 			testOtherReason(context, server, data);
 			testStop(context, server);
 			testServerOverride(context, server, data);
+			testAtOnce(context, server, data);
 			testSwitches(context);
 		}
 		testGivesUp(context);
+		testUnlimited(context);
 		TestSupport.resetConfig();
 		try {
 			testClosedByServer(context);
+			testStopWhileConnecting(context);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
@@ -204,6 +209,31 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 		override(context, data, ReconnectOverride.FOLLOW);
 	}
 
+	/**
+	 * Without a delay, the client reconnects within the tick that shows the disconnected screen. With no attempts allowed,
+	 * it never does.
+	 */
+	private static void testAtOnce(final ClientGameTestContext context, final TestDedicatedServerContext server, final ServerData data) {
+		clickReconnect(context);
+		TestSupport.waitForWorld(context);
+		ServerListClient.config().setAutoReconnect(true);
+		ServerListClient.config().setReconnectDelaySeconds(0);
+		server.runOnServer(minecraftServer -> List.copyOf(minecraftServer.getPlayerList().getPlayers())
+				.forEach(player -> player.connection.disconnect(Component.literal(RESTART))));
+		int ticks = context.waitFor(client -> automatic());
+		LOGGER.info("Reconnecting {} ticks after the server kicked the player, with a delay of 0 s", ticks);
+		assertTrue(ticks < DELAY_TICKS / 2, "a delay of 0 s waited for " + ticks + " ticks");
+		TestSupport.waitForWorld(context);
+
+		ServerListClient.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS);
+		ServerListClient.config().setReconnectMaxAttempts(0);
+		kick(context, server, RESTART);
+		assertNoCountdown(context, "with no attempts allowed");
+		assertTrue(!TestSupport.hasWidget(context, ReconnectControls.STOP), "the screen offers to stop automatic reconnecting with no attempts allowed");
+		ServerListClient.config().setReconnectMaxAttempts(ReconnectRules.DEFAULT_MAX_ATTEMPTS);
+		ServerListClient.config().setAutoReconnect(false);
+	}
+
 	private static void override(final ClientGameTestContext context, final ServerData data, final ReconnectOverride override) {
 		context.runOnClient(client -> new ServerAutomation(override, JoinTrigger.EVERY_JOIN, List.of()).applyTo(data));
 	}
@@ -254,6 +284,36 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 		assertCountdown(context, 1, 2);
 	}
 
+	/**
+	 * Without a limit and a delay, attempts go on for longer than the slider allows, until the player presses Escape.
+	 * The player's own attempt starts again.
+	 */
+	private static void testUnlimited(final ClientGameTestContext context) {
+		Component unlimited = Component.translatable("options.serverlist.unlimited");
+		ServerListClient.config().setReconnectMaxAttempts(-1);
+		ServerData offline = new ServerData("Offline", "127.0.0.1:" + TestSupport.freePort(), ServerData.Type.OTHER);
+		TestSupport.connect(context, offline);
+		waitForNewDisconnectedScreen(context, null);
+		assertCountdown(context, 1, unlimited);
+		TestSupport.screenshot(context, "disconnected_unlimited");
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTick();
+		assertNoCountdown(context, "after pressing Escape");
+		assertEnded(context, ReconnectControls.STOPPED);
+
+		ServerListClient.config().setReconnectDelaySeconds(0);
+		int beyond = ReconnectRules.MAX_ATTEMPTS.sliderMax() + 5;
+		clickReconnect(context);
+		int ticks = context.waitFor(client -> ServerSession.current() != null && ServerSession.current().nextAttempt() > beyond, 60 * beyond);
+		LOGGER.info("Made {} attempts without a delay in {} ticks", beyond, ticks);
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		Screen last = assertStopped(context, "between attempts without a delay");
+		ServerListClient.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS);
+		clickReconnect(context);
+		waitForNewDisconnectedScreen(context, last);
+		assertCountdown(context, 1, unlimited);
+	}
+
 	/** A server that crashes closes the connection without a reason, which vanilla shows as "Disconnected". */
 	private static void testClosedByServer(final ClientGameTestContext context) throws IOException {
 		ServerListClient.config().setAutoReconnect(true);
@@ -276,6 +336,35 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/** Escape also works while an attempt is connecting, here to a server that answers nothing. */
+	private static void testStopWhileConnecting(final ClientGameTestContext context) throws IOException {
+		ServerListClient.config().setReconnectDelaySeconds(0);
+		try (ServerSocket silent = new ServerSocket(0)) {
+			silent.setSoTimeout(ACCEPT_TIMEOUT_MILLIS);
+			TestSupport.connect(context, new ServerData("Silent", "127.0.0.1:" + silent.getLocalPort(), ServerData.Type.OTHER));
+			closeWithoutReason(context, silent);
+			context.waitFor(client -> client.gui.screen() instanceof ConnectScreen && automatic());
+			try (Socket attempt = silent.accept()) {
+				context.waitTicks(10);
+				assertTrue(attempt.isConnected() && TestSupport.currentScreen(context) instanceof ConnectScreen, "the attempt ended by itself");
+				context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+				context.waitTicks(10);
+				assertTrue(TestSupport.currentScreen(context) instanceof ConnectScreen, "Escape ended the attempt instead of the ones after it");
+			}
+			assertStopped(context, "while connecting");
+		}
+	}
+
+	private static Screen assertStopped(final ClientGameTestContext context, final String when) {
+		context.waitForScreen(DisconnectedScreen.class);
+		Screen last = TestSupport.currentScreen(context);
+		context.waitTicks(NOTHING_HAPPENS_TICKS);
+		assertEquals(last, TestSupport.currentScreen(context), "screen some time after pressing Escape " + when);
+		assertNoCountdown(context, "after pressing Escape " + when);
+		assertEnded(context, ReconnectControls.STOPPED);
+		return last;
+	}
+
 	private static void waitForNewDisconnectedScreen(final ClientGameTestContext context, final Screen previous) {
 		context.waitFor(client -> client.gui.screen() instanceof DisconnectedScreen && client.gui.screen() != previous, 2 * DELAY_TICKS + 200);
 		context.waitTick();
@@ -292,8 +381,8 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 		TestSupport.clickWidget(context, widget -> widget.getMessage().getString().startsWith(label.substring(0, "Reconnect".length())));
 	}
 
-	private static void assertCountdown(final ClientGameTestContext context, final int attempt, final int maxAttempts) {
-		Component expected = Component.translatable("serverlist.reconnect.countdown", ReconnectRules.MIN_DELAY_SECONDS, attempt, maxAttempts);
+	private static void assertCountdown(final ClientGameTestContext context, final int attempt, final Object maxAttempts) {
+		Component expected = Component.translatable("serverlist.reconnect.countdown", TestSupport.RECONNECT_DELAY_SECONDS, attempt, maxAttempts);
 		String shown = context.computeOnClient(client -> TestSupport.widgets(client).stream()
 				.map(widget -> widget.getMessage().getString()).toList().toString());
 		assertTrue(TestSupport.hasWidget(context, expected), "expected the countdown '" + expected.getString() + "', got " + shown);
@@ -311,6 +400,10 @@ public final class ReconnectGameTest implements FabricClientGameTest {
 	}
 
 	private static boolean automatic(final ClientGameTestContext context) {
-		return context.computeOnClient(client -> ServerSession.current().automatic());
+		return context.computeOnClient(client -> automatic());
+	}
+
+	private static boolean automatic() {
+		return ServerSession.current() != null && ServerSession.current().automatic();
 	}
 }

@@ -2,14 +2,12 @@ package com.urntt.serverlist.config;
 
 import com.urntt.serverlist.ServerListClient;
 import com.urntt.serverlist.compat.OneConfigBridge;
+import com.urntt.serverlist.ui.NumberInput;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
-import java.util.function.IntFunction;
+import java.util.function.DoubleConsumer;
+import java.util.function.DoubleFunction;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.OptionInstance;
-import net.minecraft.client.Options;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -65,10 +63,10 @@ public final class ServerListConfigScreen extends OptionsSubScreen {
 		this.list.addHeader(Component.translatable(SettingKeys.SECTION_RECONNECT));
 		this.list.addBig(toggle(SettingKeys.RECONNECT_BUTTON, shown.reconnectButton(), editable, this.config::setReconnectButton));
 		this.list.addBig(toggle(SettingKeys.AUTO_RECONNECT, shown.autoReconnect(), editable, this.config::setAutoReconnect));
-		this.list.addBig(this.slider(SettingKeys.RECONNECT_DELAY, ReconnectRules.MIN_DELAY_SECONDS, ReconnectRules.MAX_DELAY_SECONDS,
-				seconds -> Component.translatable(SettingKeys.SECONDS, seconds), shown.reconnectDelaySeconds(), editable, this.config::setReconnectDelaySeconds));
-		this.list.addBig(this.slider(SettingKeys.RECONNECT_MAX_ATTEMPTS, ReconnectRules.MIN_MAX_ATTEMPTS, ReconnectRules.MAX_MAX_ATTEMPTS,
-				attempts -> Component.literal(Integer.toString(attempts)), shown.reconnectMaxAttempts(), editable, this.config::setReconnectMaxAttempts));
+		this.list.addBig(this.number(SettingKeys.RECONNECT_DELAY, ReconnectRules.DELAY_SECONDS, Seconds::label,
+				shown.reconnectDelaySeconds(), editable, this.config::setReconnectDelaySeconds));
+		this.list.addBig(this.number(SettingKeys.RECONNECT_MAX_ATTEMPTS, ReconnectRules.MAX_ATTEMPTS, attempts -> ReconnectRules.maxAttemptsLabel((int) attempts),
+				shown.reconnectMaxAttempts(), editable, attempts -> this.config.setReconnectMaxAttempts((int) attempts)));
 		Button keywords = Button.builder(Component.translatable(SettingKeys.RECONNECT_KEYWORDS),
 						button -> this.minecraft.gui.setScreen(new ReconnectKeywordsScreen(this, this.config)))
 				.tooltip(Tooltip.create(Component.translatable(SettingKeys.RECONNECT_KEYWORDS + SettingKeys.TOOLTIP)))
@@ -107,18 +105,18 @@ public final class ServerListConfigScreen extends OptionsSubScreen {
 		return button;
 	}
 
-	/** A slider with the caption and tooltip of {@link #toggle}. */
-	private AbstractWidget slider(
-			final String key, final int min, final int max, final IntFunction<Component> label, final int value, final boolean editable,
-			final IntConsumer setter) {
-		AbstractWidget slider = new OptionInstance<>(
-				key,
-				OptionInstance.cachedConstantTooltip(Component.translatable(key + SettingKeys.TOOLTIP)),
-				(caption, shown) -> Options.genericValueLabel(caption, label.apply(shown)),
-				new OptionInstance.IntRange(min, max),
-				value,
-				setter::accept).createButton(this.options);
-		slider.active = editable;
-		return slider;
+	/**
+	 * A slider with a text box, with the caption and tooltip of {@link #toggle}. Text that is not accepted is not saved;
+	 * the setting keeps the number from before the player started typing.
+	 */
+	private NumberInput number(
+			final String key, final NumberRules rules, final DoubleFunction<Component> label, final double value, final boolean editable,
+			final DoubleConsumer setter) {
+		NumberInput input = new NumberInput(
+				this.font, this.list.getRowWidth(), NumberInput.WIDE_BOX,
+				Component.translatable(key), Component.translatable(key + SettingKeys.TOOLTIP),
+				rules, label, NumberRules.format(value), changed -> changed.number().ifPresent(setter));
+		input.setEditable(editable);
+		return input;
 	}
 }

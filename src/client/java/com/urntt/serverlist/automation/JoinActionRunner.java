@@ -1,6 +1,7 @@
 package com.urntt.serverlist.automation;
 
 import com.urntt.serverlist.ServerListClient;
+import com.urntt.serverlist.config.Seconds;
 import java.util.List;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -109,7 +110,7 @@ public final class JoinActionRunner {
 			return true;
 		}
 
-		if (this.readyTicks++ < action.delaySeconds() * SharedConstants.TICKS_PER_SECOND) {
+		if (this.readyTicks++ < Seconds.toTicks(action.delaySeconds())) {
 			return false;
 		}
 		run(minecraft, player, action);

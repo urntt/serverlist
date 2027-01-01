@@ -15,7 +15,7 @@ public record SettingValues(
 		boolean skipReverseDnsForIpAddresses,
 		boolean reconnectButton,
 		boolean autoReconnect,
-		int reconnectDelaySeconds,
+		double reconnectDelaySeconds,
 		int reconnectMaxAttempts,
 		List<String> reconnectKeywords,
 		boolean joinActions) implements ServerListSettings {

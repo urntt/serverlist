@@ -7,6 +7,7 @@ import com.urntt.serverlist.config.ConfigMode;
 import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.config.ServerListConfig;
 import com.urntt.serverlist.mixin.JoinMultiplayerScreenAccessor;
+import com.urntt.serverlist.ui.NumberInput;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.ArrayList;
@@ -20,7 +21,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerCon
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractSelectionList;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.LayoutElement;
@@ -58,7 +61,10 @@ final class TestSupport {
 	/** Distance the cursor moves per tick while dragging. */
 	private static final double DRAG_STEP = 6.0;
 
-	/** Enough for an automatic reconnect with the shortest delay and for loading the world. */
+	/** Delay of automatic reconnecting in the tests: short, but long enough to press a button before it ends. */
+	static final int RECONNECT_DELAY_SECONDS = 5;
+
+	/** Enough for an automatic reconnect with that delay and for loading the world. */
 	private static final int CONNECT_TIMEOUT_TICKS = 600;
 
 	private TestSupport() {
@@ -75,8 +81,7 @@ final class TestSupport {
 		config.setSkipReverseDnsForIpAddresses(true);
 		config.setReconnectButton(true);
 		config.setAutoReconnect(false);
-		// The shortest delay, so the tests do not wait longer than necessary.
-		config.setReconnectDelaySeconds(ReconnectRules.MIN_DELAY_SECONDS);
+		config.setReconnectDelaySeconds(RECONNECT_DELAY_SECONDS);
 		config.setReconnectMaxAttempts(ReconnectRules.DEFAULT_MAX_ATTEMPTS);
 		config.setReconnectKeywords(ReconnectRules.DEFAULT_KEYWORDS);
 		config.setJoinActions(true);
@@ -365,6 +370,30 @@ final class TestSupport {
 	/** Clicks the first button of the open screen with this text, with the real mouse. */
 	static void clickButton(final ClientGameTestContext context, final Component message) {
 		clickWidget(context, widget -> widget instanceof AbstractButton && widget.getMessage().getString().equals(message.getString()));
+	}
+
+	/** The number settings of the open screen, from top to bottom. */
+	static List<NumberInput> numberInputs(final Minecraft client) {
+		return widgets(client).stream().filter(NumberInput.class::isInstance).map(NumberInput.class::cast).toList();
+	}
+
+	/** The slider of the number setting with this index. */
+	static AbstractSliderButton slider(final Minecraft client, final int index) {
+		return (AbstractSliderButton) numberInputs(client).get(index).children().getFirst();
+	}
+
+	/** Replaces the text of the number setting with this index like a player, and returns what its slider then shows. */
+	static String typeNumber(final ClientGameTestContext context, final int index, final String text) {
+		EditBox box = context.computeOnClient(client -> (EditBox) numberInputs(client).get(index).children().getLast());
+		clickWidget(context, widget -> widget == box);
+		context.getInput().pressKey(InputConstants.KEY_END);
+		for (int i = context.computeOnClient(client -> box.getValue().length()); i > 0; i--) {
+			context.getInput().pressKey(InputConstants.KEY_BACKSPACE);
+		}
+		context.getInput().typeChars(text);
+		context.waitTick();
+		assertEquals(text, context.computeOnClient(client -> box.getValue()), "text of the number setting");
+		return context.computeOnClient(client -> slider(client, index).getMessage().getString());
 	}
 
 	/** Moves the cursor to the corner, away from every widget, and takes a screenshot. */

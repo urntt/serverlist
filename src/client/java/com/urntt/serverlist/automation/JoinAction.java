@@ -3,6 +3,7 @@ package com.urntt.serverlist.automation;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.urntt.serverlist.config.NumberRules;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.StringRepresentable;
@@ -15,8 +16,9 @@ import net.minecraft.world.entity.player.Inventory;
  * @param value        the text to send, or the number of the slot, counted from 1
  * @param delaySeconds how long to wait once the step can run
  */
-public record JoinAction(Type type, String value, int delaySeconds) {
-	public static final int MAX_DELAY_SECONDS = 60;
+public record JoinAction(Type type, String value, double delaySeconds) {
+	/** Which delays are possible; 0 runs the action as soon as it can run. */
+	public static final NumberRules DELAY_SECONDS = new NumberRules(0, 60, false, false);
 	/** Vanilla's limit for a chat message or a command typed in the chat. */
 	public static final int MAX_TEXT_LENGTH = SharedConstants.MAX_CHAT_LENGTH;
 	/** The slots of the largest menu a server can open, a double chest. */
@@ -27,19 +29,19 @@ public record JoinAction(Type type, String value, int delaySeconds) {
 	public static final Codec<JoinAction> CODEC = RecordCodecBuilder.<JoinAction>create(instance -> instance.group(
 			Type.CODEC.fieldOf("type").forGetter(JoinAction::type),
 			Codec.STRING.fieldOf("value").forGetter(JoinAction::value),
-			Codec.intRange(0, MAX_DELAY_SECONDS).optionalFieldOf("delay", 0).forGetter(JoinAction::delaySeconds)
+			Codec.DOUBLE.optionalFieldOf("delay", 0.0).forGetter(JoinAction::delaySeconds)
 	).apply(instance, JoinAction::new)).validate(action -> action.isValid()
 			? DataResult.success(action)
-			: DataResult.error(() -> "Invalid value for join action " + action.type.getSerializedName()));
+			: DataResult.error(() -> "Invalid join action " + action.type.getSerializedName()));
 
 	/** Strips the value, because a space before the slash would send a command, and a password in it, to the chat. */
 	public JoinAction {
 		value = value.strip();
 	}
 
-	/** Whether the value is complete and valid for the type. */
+	/** Whether the value is complete and valid for the type, and the delay is possible. */
 	public boolean isValid() {
-		return this.type.accepts(this.value);
+		return this.type.accepts(this.value) && DELAY_SECONDS.accepts(this.delaySeconds);
 	}
 
 	/** Whether the text is a command rather than a chat message. */
