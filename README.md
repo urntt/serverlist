@@ -19,7 +19,7 @@ There's also a [Forge version of this mod](https://github.com/urntt/serverlist-f
   - Servers entered as IP addresses no longer trigger a reverse DNS lookup when pinged or joined, which can take several seconds on some networks.
   - Each server shows its latency in milliseconds next to its player count, colored like the signal bars.
 - **Reconnect.** After a lost connection, a Reconnect button takes you back to the same server. Automatic reconnecting is off by default. Once you turn it on, it waits for a countdown and tries again, but only when the disconnect reason contains one of your keywords, such as "timed out" or "restart" (see [Reconnecting and join actions](#reconnecting-and-join-actions)).
-- **Join actions.** Set actions for a server that run by themselves after you join it: send a command or a chat message, use a hotbar item, or click a slot in a menu.
+- **Join actions.** Set actions for a server that run by themselves after you join it: send a command or a chat message, use a hotbar item, click a slot in a menu, or press a key or mouse button.
 - **Room for other mods on the Add/Edit Server screen.** Done and Cancel sit side by side at the bottom of the Add Server and Edit Server Info screens, which leaves room for more options above them. Mods can add their own buttons there through the mod's API, and the mod also arranges buttons that other mods place there by hand, so they no longer overlap.
 
 ## Installation
@@ -86,7 +86,7 @@ Numbers have a slider for the usual values and a text box next to it that takes 
 
 ### Reconnecting and join actions
 
-Some servers do not allow reconnecting or acting automatically. Check a server's rules before you use these features there.
+Some servers do not allow reconnecting or acting automatically, and their anti-cheat may react to clicks and key presses that do not come from the player. Check a server's rules before you use these features there.
 
 **When the mod reconnects by itself.** All of these must be true:
 
@@ -106,9 +106,12 @@ The disconnected screen shows the countdown. Press the button to reconnect right
 | --- | --- | --- |
 | Send Command or Chat | Sends the text. Text that starts with `/` is sent as a command. | The world is shown. |
 | Use Hotbar Item | Switches to hotbar slot 1 to 9 and uses the item once. | The slot has an item and no menu is open. |
-| Click Menu Slot | Left-clicks a slot of the open menu. Slots are counted from the top left, row by row, starting at 1. | The server opened a menu and the slot has an item. |
+| Click Menu Slot | Clicks a slot of the open menu with the left or right button, with or without Shift. Slots are counted from the top left, row by row, starting at 1. | The server opened a menu and the slot has an item. |
+| Press Key or Mouse Button | Presses a key or mouse button as if you did, so it also works for other mods' key bindings. Click the button and press what you want, also together with Shift, Ctrl or Alt. | No screen is open. Keys also go to a menu the server opened, for example Escape to close it. |
 
-The wait takes any number of seconds from 0, which runs the action at once, and can have decimals.
+The wait takes any number of seconds from 0, which runs the action at once, and can have decimals. A key or mouse button also has a time to hold it: 0 presses it once, and a negative number holds it until you leave the server or press the same key yourself. The next action follows when the time is over, or at once if there is no limit. Opening a screen, such as the chat, releases the key until you close the screen.
+
+Actions also run while the game is in the background. For a key or mouse button, the mod closes the pause menu that opened by itself and keeps it closed as long as the key is held.
 
 If an action is not possible within ten seconds, it and the actions after it are skipped, and a chat message that only you can see says so. The actions run once per connection: being moved to another server of the same network does not start them again.
 
@@ -218,7 +221,7 @@ The mod icon is rendered from `art/icon.svg`.
   - 以 IP 地址形式输入的服务器在 Ping 或加入时不再触发反向 DNS 查询，这种查询在某些网络上可能需要几秒钟。
   - 每个服务器会在在线人数旁边显示以毫秒为单位的延迟，颜色与信号格一致。
 - **重新连接**：连接断开后，可以用“重新连接”按钮回到同一个服务器。自动重连默认关闭；开启后，它会在倒计时结束后重试，但只在断开原因包含你设置的关键词（例如“timed out”或“重启”）时才会触发（详见[断线重连与进服动作](#断线重连与进服动作)）。
-- **进服动作**：可以为服务器设置加入后自动执行的动作：发送命令或聊天、使用快捷栏物品，或点击菜单格子。
+- **进服动作**：可以为服务器设置加入后自动执行的动作：发送命令或聊天、使用快捷栏物品、点击菜单格子，或按下按键或鼠标键。
 - **在添加/编辑服务器界面上为其他模组留出空间**：“添加服务器”和“编辑服务器信息”界面底部的“完成”和“取消”按钮会并排放置，从而在它们上方为更多选项留出空间。其他模组可以通过该模组的 API 在这里添加自己的按钮，该模组也会排列其他模组手动放在这里的按钮，让它们不再重叠。
 
 ## 安装
@@ -285,7 +288,7 @@ OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig �
 
 ### 断线重连与进服动作
 
-有些服务器不允许自动重连或自动操作。在服务器上使用这些功能之前，请先了解它的规则。
+有些服务器不允许自动重连或自动操作，它们的反作弊也可能对不是玩家本人做出的点击和按键有反应。在服务器上使用这些功能之前，请先了解它的规则。
 
 **何时会自动重连**：必须同时满足以下条件：
 
@@ -305,9 +308,12 @@ OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig �
 | --- | --- | --- |
 | 发送命令或聊天 | 发送文字。以 `/` 开头的文字会作为命令发送。 | 世界已显示。 |
 | 使用快捷栏物品 | 切换到快捷栏的第 1 到 9 格，并使用一次其中的物品。 | 格子中有物品，且没有打开菜单。 |
-| 点击菜单格子 | 左键点击已打开菜单中的格子。格子从左上角开始逐行编号，第一个为 1。 | 服务器打开了菜单，且格子中有物品。 |
+| 点击菜单格子 | 点击已打开菜单中的格子，可选左键或右键，也可以同时按住 Shift。格子从左上角开始逐行编号，第一个为 1。 | 服务器打开了菜单，且格子中有物品。 |
+| 按下按键或鼠标键 | 像你自己一样按下按键或鼠标键，因此对其他模组的快捷键也有效。点击按钮后按下想要的键即可，可以同时按住 Shift、Ctrl 或 Alt。 | 没有打开任何界面。按键也会发给服务器打开的菜单，例如用 Esc 关闭它。 |
 
-等待时间可以是 0 或更大的任意秒数，也可以是小数；0 表示立即执行。
+等待时间可以是 0 或更大的任意秒数，也可以是小数；0 表示立即执行。按键和鼠标键还可以设置按住的时间：0 表示只按一次，负数表示一直按住，直到离开服务器，或者你自己按下同一个键。按住的时间结束后才会执行下一个动作；一直按住时，下一个动作会立即开始。打开聊天栏等界面时会暂时松开，关闭界面后继续按住。
+
+游戏窗口在后台时，动作同样会执行。执行按键或鼠标键动作时，模组会关闭自动弹出的暂停菜单，并在按住期间阻止它再次弹出。
 
 如果某个动作在十秒内无法执行，它和之后的动作都会被跳过，并在聊天栏显示一条只有你能看到的提示。每次连接只执行一次动作：在同一个服务器网络中被转移到另一个服务器时，不会重新执行。
 

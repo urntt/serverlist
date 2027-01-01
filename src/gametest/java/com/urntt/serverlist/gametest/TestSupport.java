@@ -33,11 +33,13 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -440,6 +442,25 @@ final class TestSupport {
 				.forEach(player -> player.connection.disconnect(Component.literal(reason))));
 		context.waitForScreen(DisconnectedScreen.class);
 		context.waitTick();
+	}
+
+	/** What the client sees when a proxy moves the player: back to the configuration phase, then a new world. */
+	static void movePlayer(final ClientGameTestContext context, final TestDedicatedServerContext server) {
+		ClientLevel previous = context.computeOnClient(client -> client.level);
+		server.runOnServer(minecraftServer -> minecraftServer.getPlayerList().getPlayers().getFirst().connection.switchToConfig());
+		server.waitFor(minecraftServer -> configuring(minecraftServer) != null);
+		server.runOnServer(minecraftServer -> configuring(minecraftServer).returnToWorld());
+		context.waitFor(client -> client.level != null && client.level != previous, CONNECT_TIMEOUT_TICKS);
+		waitForWorld(context);
+	}
+
+	private static ServerConfigurationPacketListenerImpl configuring(final MinecraftServer server) {
+		return server.getConnection().getConnections().stream()
+				.map(connection -> connection.getPacketListener())
+				.filter(ServerConfigurationPacketListenerImpl.class::isInstance)
+				.map(ServerConfigurationPacketListenerImpl.class::cast)
+				.findFirst()
+				.orElse(null);
 	}
 
 	static int freePort() {

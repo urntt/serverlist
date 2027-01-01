@@ -9,11 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A text box next to every slider, for the delay and the number of attempts of automatic reconnecting and for the wait of a join action. It also takes numbers outside of the slider's range, and decimals for seconds. A delay of 0 reconnects at once, 0 attempts never reconnect automatically, and a negative number of attempts never gives up. In OneConfig, the two reconnect numbers are text boxes instead of sliders.
+- A join action that presses a key or mouse button, also together with Shift, Ctrl or Alt. It can press once, hold for some time, or hold until you leave the server, and works while the game is in the background.
+- A choice of how the join action for menu slots clicks: left, right, Shift + left or Shift + right.
 - Escape stops automatic reconnecting, on the disconnected screen and while an attempt is connecting.
 
 ### Changed
 
 - On the Auto-Reconnect & Join Actions screen, the wait of an action has a line of its own.
+- Settings saved by earlier versions still work, but going back to an earlier version can lose settings: it ignores a server's settings if they contain the new kind of join action or a wait above 60 seconds, and the whole configuration file if the reconnect delay has decimals.
 
 ### Fixed
 

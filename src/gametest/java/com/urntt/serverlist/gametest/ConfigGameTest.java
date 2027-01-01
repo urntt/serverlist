@@ -12,6 +12,7 @@ import com.urntt.serverlist.automation.ReconnectOverride;
 import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerAutomationScreen;
 import com.urntt.serverlist.automation.ServerSession;
+import com.urntt.serverlist.automation.SlotClick;
 import com.urntt.serverlist.compat.OneConfigBridge;
 import com.urntt.serverlist.config.ConfigMode;
 import com.urntt.serverlist.config.NumberRules;
@@ -407,7 +408,9 @@ public final class ConfigGameTest implements FabricClientGameTest {
 		new ServerAutomation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT, List.of(
 				new JoinAction(JoinAction.Type.SEND_TEXT, "/server survival", 2),
 				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "1", 0.5),
-				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "14", 0))).applyTo(server);
+				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "14", 0, 0, SlotClick.SHIFT_RIGHT),
+				new JoinAction(JoinAction.Type.PRESS_INPUT, "key.keyboard.left.control+key.mouse.right", 1.5, -1, SlotClick.LEFT),
+				new JoinAction(JoinAction.Type.PRESS_INPUT, "", 0))).applyTo(server);
 		context.setScreen(() -> new ServerAutomationScreen(new TitleScreen(), server));
 		context.waitTicks(2);
 		TestSupport.screenshot(context, "server_automation_" + language);

@@ -10,7 +10,8 @@
 		"KeyBindsScreenAccessor",
 		"ServerNameResolverInvoker",
 		"ServerSessionAccessor",
-		"SlowServerPingMixin"
+		"SlowServerPingMixin",
+		"WindowAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

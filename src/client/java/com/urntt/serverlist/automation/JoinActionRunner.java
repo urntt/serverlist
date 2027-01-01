@@ -7,13 +7,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.component.SwingAnimation;
@@ -31,6 +31,9 @@ import org.slf4j.LoggerFactory;
  * <p>Once the world is shown, each action first waits until it can run: until the item is in the hotbar, or the menu is
  * open and has an item in the slot. It then waits for its own delay. If an action cannot run within {@link
  * #WAIT_LIMIT_TICKS}, it and the actions after it are skipped, because they usually build on each other.
+ *
+ * <p>An action that holds a key for some time finishes when the time is over. If it holds the key without a limit, the
+ * next action follows at once, and the key stays pressed until the session ends.
  *
  * <p>What an action sends is never logged or shown, because it can be a password.
  */
@@ -51,6 +54,8 @@ public final class JoinActionRunner {
 	private int waitedTicks;
 	/** Ticks for which the current action could run without interruption. */
 	private int readyTicks;
+	/** The keys that the previous action still holds, which the current action waits for. */
+	private @Nullable SimulatedInput holding;
 
 	private JoinActionRunner(final ServerSession session, final List<JoinAction> actions) {
 		this.session = session;
@@ -59,7 +64,9 @@ public final class JoinActionRunner {
 
 	public static void register() {
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> onJoin());
-		ClientTickEvents.END_CLIENT_TICK.register(JoinActionRunner::tick);
+		// At the start of a tick, because vanilla handles key presses in the middle of one.
+		SimulatedInput.register();
+		ClientTickEvents.START_CLIENT_TICK.register(JoinActionRunner::tick);
 	}
 
 	private static void onJoin() {
@@ -80,27 +87,39 @@ public final class JoinActionRunner {
 	}
 
 	private static void tick(final Minecraft minecraft) {
+		if (joined == null || joined != ServerSession.current() || !ServerListClient.settings().joinActions()
+				|| minecraft.gui.screen() instanceof DisconnectedScreen) {
+			running = null;
+			SimulatedInput.releaseAll(minecraft);
+			return;
+		}
 		if (running == null) {
 			return;
 		}
-		if (running.session != ServerSession.current() || !ServerListClient.settings().joinActions()) {
-			running = null;
-			return;
-		}
 		// No world is shown while it loads and while a proxy or a transfer moves the player to another server. That time
-		// does not count as waiting, however long it takes, and the action's delay starts again afterwards.
+		// does not count as waiting, however long it takes, and the action's delay starts again afterwards. The same goes
+		// for loading a server's resource pack, but only for actions that vanilla would ignore meanwhile.
 		if (minecraft.level == null || minecraft.player == null || minecraft.gameMode == null
-				|| minecraft.gui.screen() instanceof LevelLoadingScreen) {
+				|| minecraft.gui.screen() instanceof LevelLoadingScreen || running.waitsForOverlay(minecraft)) {
 			running.readyTicks = 0;
 		} else if (running.advance(minecraft, minecraft.player)) {
 			running = null;
 		}
 	}
 
+	private boolean waitsForOverlay(final Minecraft minecraft) {
+		return this.actions.get(this.index).type() == JoinAction.Type.PRESS_INPUT && minecraft.gui.overlay() != null;
+	}
+
 	/** Runs one tick of the current action and returns whether all actions are finished. */
 	private boolean advance(final Minecraft minecraft, final LocalPlayer player) {
+		if (this.holding != null && this.holding.isPressed()) {
+			return false;
+		}
+		this.holding = null;
+
 		JoinAction action = this.actions.get(this.index);
-		if (!canRun(player, action)) {
+		if (!canRun(minecraft, player, action)) {
 			this.readyTicks = 0;
 			if (++this.waitedTicks < WAIT_LIMIT_TICKS) {
 				return false;
@@ -113,21 +132,25 @@ public final class JoinActionRunner {
 		if (this.readyTicks++ < Seconds.toTicks(action.delaySeconds())) {
 			return false;
 		}
-		run(minecraft, player, action);
+		if (action.type() == JoinAction.Type.PRESS_INPUT && !SimulatedInput.closeAutomaticPause(minecraft)) {
+			return false;
+		}
+		this.run(minecraft, player, action);
 		this.readyTicks = 0;
 		this.waitedTicks = 0;
 		return ++this.index == this.actions.size();
 	}
 
 	/**
-	 * Whether {@code action} can run now. This looks at the open menu instead of the open screen, because the pause menu
-	 * opens by itself while the game's window is in the background.
+	 * Whether {@code action} can run now. For most actions, this looks at the open menu instead of the open screen, because
+	 * the pause menu opens by itself while the game's window is in the background.
 	 */
-	private static boolean canRun(final LocalPlayer player, final JoinAction action) {
+	private static boolean canRun(final Minecraft minecraft, final LocalPlayer player, final JoinAction action) {
 		return switch (action.type()) {
 			case SEND_TEXT -> true;
 			case USE_HOTBAR_ITEM -> !hasServerMenu(player) && !player.getInventory().getItem(action.slotIndex()).isEmpty();
 			case CLICK_MENU_SLOT -> hasServerMenu(player) && hasMenuItem(player, action.slotIndex());
+			case PRESS_INPUT -> SimulatedInput.canPress(minecraft, player, action.input());
 		};
 	}
 
@@ -145,7 +168,7 @@ public final class JoinActionRunner {
 		return slot.container != player.getInventory() && slot.hasItem();
 	}
 
-	private static void run(final Minecraft minecraft, final LocalPlayer player, final JoinAction action) {
+	private void run(final Minecraft minecraft, final LocalPlayer player, final JoinAction action) {
 		switch (action.type()) {
 			case SEND_TEXT -> {
 				if (action.isCommand()) {
@@ -167,7 +190,11 @@ public final class JoinActionRunner {
 				}
 			}
 			case CLICK_MENU_SLOT -> minecraft.gameMode.handleContainerInput(
-					player.containerMenu.containerId, action.slotIndex(), 0, ContainerInput.PICKUP, player);
+					player.containerMenu.containerId, action.slotIndex(), action.click().button(), action.click().input(), player);
+			case PRESS_INPUT -> {
+				SimulatedInput input = SimulatedInput.press(minecraft, action.input(), action.holdSeconds());
+				this.holding = action.holdSeconds() < 0 ? null : input;
+			}
 		}
 	}
 }

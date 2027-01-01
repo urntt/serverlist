@@ -16,6 +16,7 @@ import com.urntt.serverlist.automation.JoinTrigger;
 import com.urntt.serverlist.automation.ReconnectOverride;
 import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerAutomationScreen;
+import com.urntt.serverlist.automation.SlotClick;
 import com.urntt.serverlist.gametest.mixin.ChatComponentAccessor;
 import com.urntt.serverlist.mixin.ManageServerScreenAccessor;
 import com.urntt.serverlist.reconnect.DisconnectedScreenExt;
@@ -44,7 +45,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
@@ -135,7 +135,8 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 		ServerAutomation automation = new ServerAutomation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT, List.of(
 				new JoinAction(JoinAction.Type.SEND_TEXT, " /login secret ", 3),
 				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "9", 0),
-				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "54", 1234.05)));
+				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "54", 1234.05, 0, SlotClick.SHIFT_RIGHT),
+				new JoinAction(JoinAction.Type.PRESS_INPUT, "key.keyboard.left.control+key.keyboard.q", 0, -1, SlotClick.LEFT)));
 		assertEquals("/login secret", automation.actions().getFirst().value(), "text of an action without the spaces around it");
 		assertTrue(!automation.toString().contains("secret"), "the text of an action can reach the log");
 
@@ -155,8 +156,14 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 			entry.copyNameIconFrom(data);
 			assertEquals(automation, ServerAutomation.of(entry), "settings after copyNameIconFrom");
 
-			// Versions before 1.3.0 stored whole numbers.
+			// serverlist-forge reads and writes the same format, so it must not change.
 			CompoundTag stored = tag.getCompoundOrEmpty(ServerListClient.MOD_ID);
+			assertEquals("[{delay:3.0d,type:\"send_text\",value:\"/login secret\"},{type:\"use_hotbar_item\",value:\"9\"},"
+					+ "{click:\"shift_right\",delay:1234.05d,type:\"click_menu_slot\",value:\"54\"},"
+					+ "{hold:-1.0d,type:\"press_input\",value:\"key.keyboard.left.control+key.keyboard.q\"}]",
+					stored.getListOrEmpty("actions").toString(), "stored actions");
+
+			// Versions before 1.3.0 stored whole numbers.
 			CompoundTag firstAction = stored.getListOrEmpty("actions").getCompoundOrEmpty(0);
 			firstAction.putInt("delay", 7);
 			assertEquals(7.0, ServerAutomation.of(ServerData.read(tag)).actions().getFirst().delaySeconds(), "delay saved by an older version");
@@ -251,12 +258,8 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 		List<String> expected = new ArrayList<>(List.of("command", "click " + MENU_SLOT + " PICKUP 0"));
 		assertEquals(expected, List.copyOf(RECEIVED), "received before the player was moved");
 
-		// What the client sees when a proxy moves the player: back to the configuration phase, then a new world.
-		server.runOnServer(minecraftServer -> player(minecraftServer).connection.switchToConfig());
-		server.waitFor(minecraftServer -> configuring(minecraftServer) != null);
-		server.runOnServer(minecraftServer -> configuring(minecraftServer).returnToWorld());
-		context.waitFor(client -> JOINS.get() == 2);
-		TestSupport.waitForWorld(context);
+		TestSupport.movePlayer(context, server);
+		assertEquals(2, JOINS.get(), "joins after the player was moved");
 		context.waitTicks(NOTHING_HAPPENS_TICKS);
 		assertEquals(expected, List.copyOf(RECEIVED), "received while the hotbar slot is empty");
 
@@ -267,15 +270,6 @@ public final class JoinActionsGameTest implements FabricClientGameTest {
 		context.waitTicks(NOTHING_HAPPENS_TICKS);
 		LOGGER.info("Join actions received by the server over {} joins: {}", JOINS.get(), RECEIVED);
 		assertEquals(expected, List.copyOf(RECEIVED), "received by the server");
-	}
-
-	private static ServerConfigurationPacketListenerImpl configuring(final MinecraftServer server) {
-		return server.getConnection().getConnections().stream()
-				.map(connection -> connection.getPacketListener())
-				.filter(ServerConfigurationPacketListenerImpl.class::isInstance)
-				.map(ServerConfigurationPacketListenerImpl.class::cast)
-				.findFirst()
-				.orElse(null);
 	}
 
 	private static ServerPlayer player(final MinecraftServer server) {

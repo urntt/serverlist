@@ -12,7 +12,8 @@
 			"com.urntt.serverlist.gametest.ServerInfoScreenGameTest",
 			"com.urntt.serverlist.gametest.MultiplayerGameTest",
 			"com.urntt.serverlist.gametest.ReconnectGameTest",
-			"com.urntt.serverlist.gametest.JoinActionsGameTest"
+			"com.urntt.serverlist.gametest.JoinActionsGameTest",
+			"com.urntt.serverlist.gametest.JoinInputsGameTest"
 		],
 		"serverlist": [
 			"com.urntt.serverlist.gametest.TestServerInfoExtension"
