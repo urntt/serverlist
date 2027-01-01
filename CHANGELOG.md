@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0+26.4.1] - 2027-01-01
+
 ### Added
 
 - A text box next to every slider, for the delay and the number of attempts of automatic reconnecting and for the wait of a join action. It also takes numbers outside of the slider's range, and decimals for seconds. A delay of 0 reconnects at once, 0 attempts never reconnect automatically, and a negative number of attempts never gives up. In OneConfig, the two reconnect numbers are text boxes instead of sliders.
